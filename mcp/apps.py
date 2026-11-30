@@ -7,6 +7,7 @@ import os
 import socket
 import time
 from collections import Counter, defaultdict
+from urllib.parse import urlparse
 
 import httpx
 
@@ -148,7 +149,8 @@ async def _qb_client() -> httpx.AsyncClient:
     client = httpx.AsyncClient(base_url=QB_URL, timeout=APP_TIMEOUT, headers={"Referer": QB_URL, "Origin": QB_URL})
     try:
         r = await client.post("/api/v2/auth/login", data={"username": QB_USER, "password": QB_PASS})
-        if r.text.strip() != "Ok.":
+        # qBittorrent < 5.2 answers 200 "Ok."; newer versions 204 No Content.
+        if not (r.status_code == 204 or r.text.strip() == "Ok."):
             raise RuntimeError(f"qbittorrent login failed: HTTP {r.status_code} {r.text.strip()[:80]}")
     except Exception:
         await client.aclose()
@@ -165,6 +167,8 @@ def _torrent(t: dict) -> dict:
         "size": human_bytes(t.get("size") or 0),
         "ratio": round(t.get("ratio") or 0, 2),
         "category": t.get("category") or None,
+        # Hostname only: private-tracker announce URLs embed a passkey.
+        "tracker": urlparse(t.get("tracker") or "").hostname,
         "save_path": t.get("save_path"),
         "added": iso(t.get("added_on")),
         "last_activity": iso(t.get("last_activity")),

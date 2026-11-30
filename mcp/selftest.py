@@ -141,6 +141,8 @@ qr = apps._queue_record("radarr", {"title": "Movie.2020", "movie": {"title": "Mo
 check("queue record", qr["for"] == "Movie" and qr["tracked"] == "warning/importBlocked" and qr["messages"] == ["No files found are eligible for import"], json.dumps(qr))
 t = apps._torrent({"name": "n", "state": "missingFiles", "progress": 1, "size": 1e9, "ratio": 1.234, "eta": 8640000, "added_on": 1700000000})
 check("torrent shaping", t["progress"] == 100 and t["ratio"] == 1.23 and t["eta_min"] is None and t["added"] == "2023-11-14T22:13:20Z", json.dumps(t))
+t = apps._torrent({"name": "n", "tracker": "https://tracker.example.org:443/a1b2c3passkey/announce"})
+check("torrent tracker hides passkey", t["tracker"] == "tracker.example.org", json.dumps(t))
 
 # container name validation: no path/query injection into the Docker API
 for bad in ["gluetun/json#", "backrest/archive?path=/config", "../x", "", "a b", ".hidden", "x" * 200]:
