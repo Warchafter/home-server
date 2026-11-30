@@ -51,9 +51,12 @@ services:
       - syncthing_config:/var/syncthing
       # Synchronized files — point this at wherever you want synced data
       - ${SYNCTHING_DATA_PATH:-/srv/syncthing}:/sync
-      # Media root — allows syncing any subfolder (books, comics, etc.)
-      # without needing to add new volume mounts each time
-      - ${MEDIA_PATH:-/srv/media}:/srv/media
+      # Only the media folders that are actually synced, at the same paths
+      # as before. NOT the whole media root: a fake release in downloads/
+      # (e.g. an .exe posing as an episode) would otherwise be one shared
+      # folder away from landing on a laptop. Add a line per new subfolder.
+      - ${MEDIA_PATH:-/srv/media}/books:/srv/media/books
+      - ${MEDIA_PATH:-/srv/media}/comics:/srv/media/comics
     # Pin upstream DNS instead of inheriting the host's resolv.conf. Tailscale
     # MagicDNS (100.100.100.100) has ended up in there before and every lookup
     # from inside the containers returned SERVFAIL. Set CONTAINER_DNS in .env to

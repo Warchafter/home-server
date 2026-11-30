@@ -265,6 +265,20 @@ Telemetry — turn off where it exists:
 | Grafana | done in stacks/grafana.yaml (`GF_ANALYTICS_*`) |
 | Kavita | Settings → Server → *Allow anonymous usage collection* (if present): off |
 
+Fake releases. Public trackers serve malware dressed as episodes, e.g. a
+`Show S01E10 ... -EZTV` torrent containing an `.exe` (one arrived from Nyaa via
+RSS in Oct 2026; Sonarr refused to import it). Defence in layers:
+
+| Where | Setting |
+|---|---|
+| Prowlarr | Keep only the indexers you use; where a definition offers a *trusted/VIP only* filter (Nyaa), turn it on |
+| Sonarr / Radarr | Settings → Profiles → Delay Profiles: torrent delay ~120 min (fakes are often pulled within hours; that one was grabbed 15 min after upload) |
+| Sonarr / Radarr | Quality profiles: TRaSH *LQ* and *LQ (Release Title)* formats at −10000, minimum custom format score ≥ 0; no format should reward a release by tens of thousands |
+| Sonarr / Radarr | Settings → Media Management → *Import Extra Files*: only `srt,ass,ssa,sub,idx,nfo` |
+| qBittorrent | Options → Downloads → *Excluded file names*: `*.exe` `*.scr` `*.bat` `*.cmd` `*.lnk` `*.vbs` `*.js` `*.ps1` `*.msi` `*.zipx` |
+| Cleanuparr | Malware Blocker on for Sonarr and Radarr (removes + blocklists) |
+| Host | `scripts/alert-check.py` alerts on any executable/script file under `downloads/`; Syncthing mounts only the synced media subfolders, never `downloads/` |
+
 ## 8. Verify
 
 ```bash

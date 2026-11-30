@@ -55,6 +55,12 @@ DEFAULT_DISK_THRESHOLD = 85
 PATCH_GRACE_DAYS = 3
 REBOOT_REQUIRED = Path("/var/run/reboot-required")
 APT_CHECK = "/usr/lib/update-notifier/apt-check"
+# Never part of a real movie/episode release. Windows malware poses as media;
+# none of it runs on this Linux host, but it could reach a Windows machine.
+DANGEROUS_EXT = {
+    ".exe", ".scr", ".com", ".pif", ".bat", ".cmd", ".lnk", ".url", ".vbs", ".vbe",
+    ".js", ".jse", ".wsf", ".wsh", ".hta", ".ps1", ".msi", ".msp", ".cpl", ".jar", ".zipx",
+}
 
 _UP_RE = re.compile(r"^Up (?:(About a|About an|Less than a|\d+) )?(second|minute|hour|day|week|month|year)s?", re.I)
 _UNIT_MIN = {"second": 1 / 60, "minute": 1, "hour": 60, "day": 1440, "week": 10080, "month": 43200, "year": 525600}
@@ -160,6 +166,22 @@ def check_patches() -> dict:
     return problems
 
 
+def check_downloads(media_path: str) -> dict:
+    root = Path(media_path) / "downloads"
+    problems = {}
+    if not root.is_dir():
+        return problems
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            if Path(f).suffix.lower() in DANGEROUS_EXT:
+                rel = (Path(dirpath) / f).relative_to(root)
+                problems[f"download-exe:{rel}"] = (
+                    f"suspicious file in downloads: {rel} — likely a fake release. "
+                    "Remove it in Sonarr/Radarr (Activity → Queue → Remove from client + Blocklist)"
+                )
+    return problems
+
+
 # ---------------------------------------------------------------------------
 # Delivery
 # ---------------------------------------------------------------------------
@@ -224,6 +246,7 @@ def main() -> int:
     problems.update(check_disk(threshold))
     problems.update(check_containers())
     problems.update(check_patches())
+    problems.update(check_downloads(env.get("MEDIA_PATH", "/srv/media")))
 
     if args.print:
         print("\n".join(problems.values()) if problems else "no problems")
