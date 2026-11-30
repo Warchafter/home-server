@@ -190,8 +190,13 @@ docker logs -f uptime-kuma          # wait for the migration to finish and the s
 ```bash
 docker compose up -d homeassistant && docker logs -f homeassistant
 ```
-**3c. Syncthing 1.29 → 2.1** (LevelDB → SQLite, minutes to tens of minutes):
+**3c. Syncthing 1.29 → 2.1** (LevelDB → SQLite, minutes to tens of minutes).
+This recreate also narrows the media mount to `books` and `comics` only (commit
+920ce4d). First list the folder paths. Any path under `/srv/media/` other than
+those two needs its own mount line in stacks/syncthing.yaml before you continue,
+or that folder stops with "folder path missing" (no data is deleted):
 ```bash
+docker exec syncthing sh -c "grep -o '<folder [^>]*' /var/syncthing/config/config.xml" | grep -oE '(label|path)="[^"]*"'
 docker compose up -d syncthing && docker logs -f syncthing
 ```
 **3d. Jellyfin 10.11 → 12.4.** First, in the Jellyfin dashboard, *remove third-party
