@@ -123,7 +123,11 @@ On the laptop, re-register the MCP client with the token:
 `claude mcp remove homeserver && claude mcp add --transport http homeserver http://100.82.82.78:8105/mcp --header "Authorization: Bearer <MCP_AUTH_TOKEN>"`.
 Odysseus needs the same header, or it gets 401.
 
-**1e. Monitoring** (Grafana 13 migrates dashboards on first start; copy taken in wave 0):
+**1e. Monitoring** (Grafana 13 migrates dashboards on first start; copy taken in wave 0).
+Don't leave this wave for later: `prometheus/prometheus.yml` is bind-mounted and
+now uses Prometheus 3 syntax (`storage.tsdb.retention`). After `git pull`, the
+old v2.53 container crash-loops on its next restart with
+`field retention not found` (happened 2026-11-30).
 ```bash
 docker compose up -d prometheus grafana node-exporter cadvisor
 docker logs grafana 2>&1 | grep -i -E 'migrat|error' | tail
