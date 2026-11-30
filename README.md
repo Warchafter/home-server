@@ -7,8 +7,8 @@ Config-as-code for a personal home server running Docker Compose on an HP EliteD
 ```
 HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 ├── Tailscale (host-level VPN — not a container)
-├── Docker Engine + Compose v2 (31 containers)
-│   ├── Caddy            ─ reverse proxy (ports 80, 8090-8108 except 8092/8106)
+├── Docker Engine + Compose v2 (32 containers)
+│   ├── Caddy            ─ reverse proxy (ports 80, 8090-8109 except 8092/8106)
 │   ├── Docker Proxy     ─ read-only Docker API proxy (Homepage, MCP, Diun)
 │   ├── Autoheal         ─ restarts unhealthy containers (via restart-only proxy)
 │   ├── Diun             ─ notifies on new image versions (never auto-updates)
@@ -26,6 +26,7 @@ HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 │   ├── FlareSolverr     ─ Cloudflare challenge solver for Prowlarr (internal)
 │   ├── Seerr            ─ media request portal (via Caddy :8108)
 │   ├── Cleanuparr       ─ stalled-download / seeding cleanup (via Caddy :8107)
+│   ├── Storyteller      ─ read-along ebooks, EPUB + audiobook sync (via Caddy :8109)
 │   ├── Gluetun          ─ VPN tunnel (ProtonVPN, for qBittorrent)
 │   ├── qBittorrent      ─ download client (via Caddy :8097, VPN-routed)
 │   ├── Home Assistant   ─ smart home automation (via Caddy :8098)
@@ -94,6 +95,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | Backrest | `https://<machine>.<tailnet>.ts.net:8443` (Tailscale Serve) | Encrypted offsite backups (restic → Backblaze B2); UI is loopback-only |
 | Cleanuparr | `http://SERVER_IP:8107` | Cleans stalled downloads, enforces seeding limits |
 | Seerr | `http://SERVER_IP:8108` | Request movies/shows (Jellyfin login) |
+| Storyteller | `http://SERVER_IP:8109` | Read-along ebooks: syncs EPUBs with audiobooks (CPU Whisper) |
 | Diun | — (notifications only) | New image version alerts to Discord/Telegram |
 | Tailscale | Host-level | Secure remote access from anywhere via VPN |
 

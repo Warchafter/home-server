@@ -50,6 +50,7 @@ services:
       - "0.0.0.0:8105:8105"       # MCP (AI tool server, read-only)
       - "0.0.0.0:8107:8107"       # Cleanuparr (download cleanup)
       - "0.0.0.0:8108:8108"       # Seerr (media requests)
+      - "0.0.0.0:8109:8109"       # Storyteller (read-along ebooks)
       # - "443:443"       # HTTPS — uncomment when you add a domain
     volumes:
       # Path is relative to THIS file (stacks/), so ../caddy/ = repo root caddy/

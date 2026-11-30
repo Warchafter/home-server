@@ -210,6 +210,15 @@
 	reverse_proxy seerr:5055
 }
 
+# ---------------------------------------------------------------------------
+# Storyteller — read-along ebooks (EPUB + audiobook sync)
+# Access at: http://SERVER_IP:8109
+# ---------------------------------------------------------------------------
+:8109 {
+	import security_headers
+	reverse_proxy storyteller:8001
+}
+
 # =============================================================================
 # DOMAIN MODE (uncomment when you have a domain)
 # See docs/adding-a-domain.md for step-by-step instructions.

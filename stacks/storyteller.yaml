@@ -1,0 +1,88 @@
+# =============================================================================
+# Storyteller - Read-along ebooks (EPUB + audiobook sync)
+# =============================================================================
+# Aligns an EPUB with its audiobook using local speech recognition (whisper.cpp)
+# and produces a "readaloud" EPUB3 with synced highlighting, readable in the
+# web reader or the Storyteller mobile apps.
+#   https://storyteller-platform.dev/docs
+#
+# TRANSCRIPTION is CPU-only here (this image tag builds whisper.cpp for CPU on
+# the first job, which needs outbound access to github.com and takes a few
+# minutes). Storyteller uses up to 4 cores; the limit below keeps one core
+# and plenty of RAM free so Jellyfin transcodes and the *arrs aren't starved
+# while a book aligns. Expect hours per audiobook. Keep the Whisper model at
+# "tiny"/"base" (Settings), and set parallel transcodes to 2.
+#
+# STORAGE (~1 GB per book: sources + assets + ~300 MB readaloud):
+#   storyteller_data -> /data   database, uploads, assets, scratch (/data/tmp)
+#   ${MEDIA_PATH}/storyteller -> /library   optional import folder, one folder
+#     per book (EPUB + audio files). Storyteller writes the readaloud EPUB next
+#     to the source, so it is mounted read-write. It is deliberately NOT the
+#     Kavita/Calibre books folder (Calibre's metadata.db must not be edited by
+#     another app).
+#
+# SECURITY:
+#   - First run: the web UI asks to create the admin user and is open until
+#     that's done — do it immediately after `docker compose up -d storyteller`.
+#   - Starts as root and drops to PUID/PGID 1000 in its entrypoint (the docs say
+#     never set `user:`), hence the linuxserver-style capability set below.
+#   - Not read_only: the runtime whisper.cpp build writes outside /data.
+#   - Reached only through Caddy (:8109); no published port.
+#
+# Access at: http://SERVER_IP:8109 (routed through Caddy)
+# =============================================================================
+
+services:
+  storyteller:
+    image: registry.gitlab.com/storyteller-platform/storyteller:web-v2.14.23
+    container_name: storyteller
+    restart: unless-stopped
+    labels:
+      # Release tags look like web-v2.14.23 (plus commit-SHA, -cuda, -rocm,
+      # ... variants and web-v3.0.0-beta.N); only notify for stable web-vX.Y.Z.
+      - "diun.include_tags=^web-v\\d+\\.\\d+\\.\\d+$$"  # $$ = literal $ (Compose interpolation)
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    environment:
+      - TZ=${TZ:-UTC}
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - STORYTELLER_SECRET_KEY=${STORYTELLER_SECRET_KEY:?Set STORYTELLER_SECRET_KEY in .env (openssl rand -base64 32)}
+      - STORYTELLER_LOG_LEVEL=info
+    volumes:
+      - storyteller_data:/data
+      - ${MEDIA_PATH:-/srv/media}/storyteller:/library
+    dns:
+      - ${CONTAINER_DNS:-1.0.0.1}
+      - 1.1.1.1
+    networks:
+      - proxy
+    healthcheck:
+      # No curl/wget in the image; Node is (it's a Next.js server).
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          pids: 1024
+          cpus: "3.00"
+          memory: 6g
+
+volumes:
+  storyteller_data:
+    name: storyteller_data
+
+networks:
+  proxy:
+    external: true

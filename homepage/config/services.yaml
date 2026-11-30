@@ -75,6 +75,13 @@
         server: local
         container: calibre-web
 
+    - Storyteller:
+        icon: mdi-book-music
+        href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8109"
+        description: Read-along ebooks (EPUB + audiobook)
+        server: local
+        container: storyteller
+
 - Downloads:
     - Sonarr:
         icon: sonarr.png

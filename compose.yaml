@@ -47,6 +47,7 @@ include:
   - path: stacks/profilarr.yaml
   - path: stacks/seerr.yaml
   - path: stacks/cleanuparr.yaml
+  - path: stacks/storyteller.yaml
   # --- Phase 4: AI Integration ---
   - path: stacks/mcp.yaml
 

@@ -118,6 +118,7 @@ Excludes (one per line):
 /userdata/docker-volumes/*/_data/**/logs
 /userdata/docker-volumes/*/_data/**/transcodes
 /userdata/docker-volumes/*jellyfin_config/_data/metadata
+/userdata/docker-volumes/storyteller_data/_data/tmp
 /userdata/home-server/.git
 ```
 Prometheus history and Jellyfin's downloaded artwork come back on their own.
