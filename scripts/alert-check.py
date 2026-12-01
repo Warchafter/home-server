@@ -9,6 +9,8 @@ This runs from cron on the host and checks:
   * root filesystem usage — measured as the space available to NON-root
     processes, which is what the containers actually see (ext4 reserves ~5%
     for root, so `df` can read 97% while every container gets ENOSPC)
+  * the media drive (docs/media-drive.md): when MEDIA_PATH is listed in
+    /etc/fstab it must actually be mounted, and its usage is checked like /
   * containers that are not running, report unhealthy, or have sat in
     "health: starting" for longer than STUCK_MINUTES — the restart-loop
     signature autoheal produces when a container crashes at startup
@@ -31,6 +33,7 @@ Install ON THE SERVER (as your normal user — it is in the docker group):
 Manual use:
     python3 scripts/alert-check.py --print    # show findings, send nothing, touch no state
     python3 scripts/alert-check.py --test     # send a test message to every configured channel
+    python3 scripts/alert-check.py --send "text"   # send one message (used by the smartd hook)
 """
 
 import argparse
@@ -48,7 +51,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 STATE_FILE = Path("/var/tmp/home-server-alert-state.json")
-MOUNTS = ["/"]
 STUCK_MINUTES = 5
 REMIND_HOURS = 24
 DEFAULT_DISK_THRESHOLD = 85
@@ -84,9 +86,9 @@ def load_env() -> dict:
 # Checks — each returns {key: human message}
 # ---------------------------------------------------------------------------
 
-def check_disk(threshold: float) -> dict:
+def check_disk(threshold: float, mounts: list) -> dict:
     problems = {}
-    for mp in MOUNTS:
+    for mp in mounts:
         try:
             u = shutil.disk_usage(mp)
         except OSError:
@@ -166,6 +168,30 @@ def check_patches() -> dict:
     return problems
 
 
+def fstab_mountpoints() -> set:
+    points = set()
+    try:
+        for line in Path("/etc/fstab").read_text().splitlines():
+            fields = line.split()
+            if len(fields) >= 2 and not fields[0].startswith("#"):
+                points.add(fields[1].rstrip("/") or "/")
+    except OSError:
+        pass
+    return points
+
+
+def check_media_mount(media_path: str) -> dict:
+    # The empty mountpoint underneath is chattr +i, so a missing drive makes the
+    # apps fail loudly instead of filling the NVMe — but someone still has to know.
+    if media_path in fstab_mountpoints() and not os.path.ismount(media_path):
+        return {f"media-mount:{media_path}": (
+            f"{media_path} is not mounted — the media drive is missing or failed "
+            "(check the USB cable/power, then: sudo mount " + media_path + "; "
+            "afterwards restart the media containers)"
+        )}
+    return {}
+
+
 def check_downloads(media_path: str) -> dict:
     root = Path(media_path) / "downloads"
     problems = {}
@@ -233,6 +259,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--print", action="store_true", help="print findings, send nothing, do not touch state")
     ap.add_argument("--test", action="store_true", help="send a test message and exit")
+    ap.add_argument("--send", metavar="TEXT", help="send TEXT to every configured channel and exit")
     args = ap.parse_args()
 
     env = load_env()
@@ -240,13 +267,18 @@ def main() -> int:
     if args.test:
         ok = send(env, f"✅ alert-check test from {host} — delivery works")
         return 0 if ok else 1
+    if args.send:
+        return 0 if send(env, f"💽 {host}: {args.send}") else 1
 
     threshold = float(env.get("ALERT_DISK_THRESHOLD", DEFAULT_DISK_THRESHOLD))
+    media = env.get("MEDIA_PATH", "/srv/media").rstrip("/") or "/"
+    mounts = ["/"] + ([media] if media != "/" and os.path.ismount(media) else [])
     problems = {}
-    problems.update(check_disk(threshold))
+    problems.update(check_disk(threshold, mounts))
+    problems.update(check_media_mount(media))
     problems.update(check_containers())
     problems.update(check_patches())
-    problems.update(check_downloads(env.get("MEDIA_PATH", "/srv/media")))
+    problems.update(check_downloads(media))
 
     if args.print:
         print("\n".join(problems.values()) if problems else "no problems")

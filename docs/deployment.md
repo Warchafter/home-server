@@ -90,7 +90,7 @@ Uptime Kuma watches the HTTP services but needs a notification channel to be
 useful: Settings > Notifications > add Telegram or Discord, then enable it on
 every monitor. Both are outbound webhooks and work from a LAN-only server.
 
-Disk space, crash loops, pending patches and suspicious files in `downloads/` are watched by `scripts/alert-check.py`, which runs
+Disk space (root and the media drive), a missing media drive, crash loops, pending patches and suspicious files in `downloads/` are watched by `scripts/alert-check.py`, which runs
 from cron on the host and does not depend on Prometheus (Prometheus is the
 first thing a full disk kills). Set `ALERT_DISCORD_WEBHOOK` and/or the
 `ALERT_TELEGRAM_*` values in `.env`, then:
