@@ -54,9 +54,11 @@ expected.
 
 **[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-sudo apt install -y smartmontools
+sudo apt install -y --no-install-recommends smartmontools
 ```
 Installs smartmontools, which also starts smartd. §6 configures smartd.
+`--no-install-recommends` skips the mail stack (bsd-mailx → postfix and its
+setup prompt); alerts go through `smartd-alert` to Telegram, not email.
 
 **[ RUN ON ]  [ home server ]  [ host ]  [ READ-ONLY ]**
 ```bash
