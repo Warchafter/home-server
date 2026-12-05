@@ -1,0 +1,5 @@
+---
+# Proxmox API credentials for proxmox widgets (unused here).
+# Tracked so Homepage never tries to create it: its config dir is not
+# writable from the container (cap_drop: ALL), and a missing file made it
+# crash-loop on page load (EACCES on copyfile, 2026-12-05).
