@@ -16,7 +16,11 @@ This runs from cron on the host and checks:
     signature autoheal produces when a container crashes at startup
 
 Sends one message per NEW problem, a reminder every REMIND_HOURS while it
-persists, and a "resolved" message when it clears. Delivery is a Discord
+persists, and a "resolved" message when it clears. Problems listed in
+HOLD_HOURS are only announced once they have lasted that long; pending
+security updates are normal for up to a day (unattended-upgrades installs
+them on its daily run), so they alert only when they are still there after
+PATCH_GRACE_DAYS, i.e. when automatic updates are actually stuck. Delivery is a Discord
 webhook and/or a Telegram bot — both outbound-only, so they work from a
 LAN-only server with no public domain.
 
@@ -57,6 +61,8 @@ DEFAULT_DISK_THRESHOLD = 85
 PATCH_GRACE_DAYS = 3
 REBOOT_REQUIRED = Path("/var/run/reboot-required")
 APT_CHECK = "/usr/lib/update-notifier/apt-check"
+# problem key -> hours it must persist before the first message (default 0)
+HOLD_HOURS = {"host:security-updates": PATCH_GRACE_DAYS * 24}
 # Never part of a real movie/episode release. Windows malware poses as media;
 # none of it runs on this Linux host, but it could reach a Windows machine.
 DANGEROUS_EXT = {
@@ -162,7 +168,8 @@ def check_patches() -> dict:
             security = 0
         if security:
             problems["host:security-updates"] = (
-                f"{security} security update(s) pending — unattended-upgrades not running? "
+                f"{security} security update(s) not installed after {PATCH_GRACE_DAYS}+ days — "
+                "unattended-upgrades stuck? "
                 "(sudo apt update && sudo apt upgrade)"
             )
     return problems
@@ -286,20 +293,26 @@ def main() -> int:
 
     now = time.time()
     state = load_state()
-    new = [k for k in problems if k not in state]
-    reminders = [k for k in problems if k in state and now - state[k]["last_sent"] >= REMIND_HOURS * 3600]
-    resolved = [k for k in state if k not in problems]
+    for k in problems:
+        if k not in state:
+            # last_sent None = seen but not announced yet (still in its hold period)
+            state[k] = {"first": now, "last_sent": None, "msg": problems[k]}
+        state[k]["msg"] = problems[k]
+    new = [k for k in problems if state[k]["last_sent"] is None
+           and now - state[k]["first"] >= HOLD_HOURS.get(k, 0) * 3600]
+    reminders = [k for k in problems if state[k]["last_sent"] is not None
+                 and now - state[k]["last_sent"] >= REMIND_HOURS * 3600]
+    gone = [k for k in state if k not in problems]
+    resolved = [k for k in gone if state[k]["last_sent"] is not None]  # never announced -> clear silently
 
     lines = []
     lines += [f"🔴 {host}: {problems[k]}" for k in new]
     lines += [f"🟠 {host}: still — {problems[k]}" for k in reminders]
     lines += [f"✅ {host}: resolved — {state[k]['msg']}" for k in resolved]
 
-    for k in new:
-        state[k] = {"first": now, "last_sent": now, "msg": problems[k]}
-    for k in reminders:
+    for k in new + reminders:
         state[k]["last_sent"] = now
-    for k in resolved:
+    for k in gone:
         del state[k]
 
     if lines:

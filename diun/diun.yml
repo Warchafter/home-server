@@ -21,9 +21,11 @@ db:
 
 watch:
   workers: 4
-  # Daily; Docker Hub allows 100 anonymous manifest GETs per 6 h and the
-  # first scan costs about images x (1 + maxTags). A 429 retries next run.
-  schedule: "0 9 * * *"
+  # Weekly (Monday 09:00): updates are applied in deliberate batches, so one
+  # round of messages a week is enough. Docker Hub allows 100 anonymous
+  # manifest GETs per 6 h and a scan costs about images x (1 + maxTags);
+  # a 429 retries next run.
+  schedule: "0 9 * * 1"
   jitter: 30s
   firstCheckNotif: false
   runOnStartup: true
