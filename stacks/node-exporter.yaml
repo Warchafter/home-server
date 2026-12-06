@@ -47,7 +47,9 @@ services:
       resources:
         limits:
           pids: 512
-          cpus: "0.25"
+          # 0.10 throttled 87% of periods and stretched scrapes to 1-3 s
+          # (2026-12-05); usage averages ~0.01 CPU, the limit only caps bursts.
+          cpus: "0.50"
           memory: 64m
 
 networks:
