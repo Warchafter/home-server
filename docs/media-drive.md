@@ -54,9 +54,11 @@ expected.
 
 **[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-sudo apt install -y --no-install-recommends smartmontools
+sudo apt install -y --no-install-recommends smartmontools tmux
 ```
-Installs smartmontools, which also starts smartd. §6 configures smartd.
+Installs smartmontools, which also starts smartd (§6 configures it), and tmux
+for the long self-test below. Use the apt tmux, not the snap (which wants
+`--classic`).
 `--no-install-recommends` skips the mail stack (bsd-mailx → postfix and its
 setup prompt); alerts go through `smartd-alert` to Telegram, not email.
 
