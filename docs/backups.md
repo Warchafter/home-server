@@ -141,15 +141,17 @@ Prometheus history and Jellyfin's downloaded artwork come back on their own.
 The Backrest volumes are excluded so it doesn't back up its own cache.
 
 *Failure alerts:* on each **repository** (*Edit → Hooks → Add Hook*), add a
-**Shoutrrr** hook on **CONDITION_ANY_ERROR** (covers failed backups, prunes,
-checks and forgets) with a Telegram URL built from the alert-check bot in `.env`.
-Print it in your own terminal on the server and copy it into the hook (it
-contains the bot token; don't paste it anywhere else):
+**Telegram** hook on **CONDITION_ANY_ERROR** (covers failed backups, prunes,
+checks and forgets) using the alert-check bot from `.env`. Print the token and
+chat ID in your own terminal on the server and copy them into the hook (don't
+paste them anywhere else):
 ```bash
-awk -F= '/^ALERT_TELEGRAM_BOT_TOKEN=/{t=substr($0,index($0,"=")+1)} /^ALERT_TELEGRAM_CHAT_ID=/{c=substr($0,index($0,"=")+1)} END{gsub(/["\047]/,"",t); gsub(/["\047]/,"",c); print "telegram://" t "@telegram?chats=" c}' ~/home-server/.env
+grep -E '^ALERT_TELEGRAM_(BOT_TOKEN|CHAT_ID)=' ~/home-server/.env
 ```
-Test it once with *Test Hook* if offered, or briefly break the URI. alert-check
-separately warns when the newest Vaultwarden zip is missing or over 50 h old.
+To test delivery, temporarily add **CONDITION_SNAPSHOT_END** to the `hdd` hook,
+run *Backup Now* on `daily-hdd` (~20 s), check Telegram, then remove it.
+alert-check separately warns when the newest Vaultwarden zip is missing or over
+50 h old.
 
 Run the plan once by hand (*Backup Now*) and watch the first snapshot finish.
 
@@ -208,7 +210,7 @@ local restores that don't depend on the internet or B2. Backrest mounts
 2. *Repositories → Add Repository:* name `hdd`, URI `/local-repo`, a **new**
    password (Vaultwarden + paper, like the B2 one), no env vars. Prune cron
    `0 5 1 * *`, check cron `0 5 15 * *` reading **100%** (it's local and small),
-   both clock Local. Add the same Shoutrrr failure hook.
+   both clock Local. Add the same Telegram failure hook.
 3. *Plans → Add Plan:* `daily-hdd`, repository `hdd`, path `/userdata`, the same
    excludes as `daily`, cron `30 3 * * *` (Local), retention 14 daily, 8 weekly,
    24 monthly (local space is plentiful). *Backup Now* once.
