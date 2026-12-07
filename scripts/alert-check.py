@@ -14,6 +14,8 @@ This runs from cron on the host and checks:
   * containers that are not running, report unhealthy, or have sat in
     "health: starting" for longer than STUCK_MINUTES — the restart-loop
     signature autoheal produces when a container crashes at startup
+  * the Vaultwarden backup: the newest zip in vaultwarden-backup's
+    /bitwarden/archive must be under VW_BACKUP_MAX_HOURS old
 
 Sends one message per NEW problem, a reminder every REMIND_HOURS while it
 persists, and a "resolved" message when it clears. Problems listed in
@@ -59,6 +61,8 @@ STUCK_MINUTES = 5
 REMIND_HOURS = 24
 DEFAULT_DISK_THRESHOLD = 85
 PATCH_GRACE_DAYS = 3
+VW_BACKUP_CONTAINER = "vaultwarden-backup"
+VW_BACKUP_MAX_HOURS = 50   # nightly at 02:00: one missed night plus slack
 REBOOT_REQUIRED = Path("/var/run/reboot-required")
 APT_CHECK = "/usr/lib/update-notifier/apt-check"
 # problem key -> hours it must persist before the first message (default 0)
@@ -175,6 +179,33 @@ def check_patches() -> dict:
     return problems
 
 
+def check_vaultwarden_backup() -> dict:
+    # The nightly zip is the copy to restore from (docs/backups.md). It was once
+    # silently deleted right after every run for weeks, so check it is really kept.
+    docker = shutil.which("docker") or "/usr/bin/docker"
+    script = 'for f in /bitwarden/archive/backup.*.zip; do [ -e "$f" ] && stat -c %Y "$f"; done; true'
+    try:
+        r = subprocess.run([docker, "exec", VW_BACKUP_CONTAINER, "sh", "-c", script],
+                           capture_output=True, text=True, timeout=30)
+    except (subprocess.SubprocessError, OSError):
+        return {}
+    if r.returncode != 0:
+        return {}  # container not running: check_containers already reports that
+    stamps = [int(x) for x in r.stdout.split() if x.isdigit()]
+    if not stamps:
+        return {"vaultwarden-backup": (
+            "no Vaultwarden backup zips are being kept in /bitwarden/archive "
+            "(docker logs vaultwarden-backup)"
+        )}
+    age_h = (time.time() - max(stamps)) / 3600
+    if age_h > VW_BACKUP_MAX_HOURS:
+        return {"vaultwarden-backup": (
+            f"newest Vaultwarden backup is {age_h / 24:.1f} days old — is the nightly "
+            "02:00 run failing? (docker logs vaultwarden-backup)"
+        )}
+    return {}
+
+
 def fstab_mountpoints() -> set:
     points = set()
     try:
@@ -286,6 +317,7 @@ def main() -> int:
     problems.update(check_containers())
     problems.update(check_patches())
     problems.update(check_downloads(media))
+    problems.update(check_vaultwarden_backup())
 
     if args.print:
         print("\n".join(problems.values()) if problems else "no problems")
