@@ -114,23 +114,14 @@ sudo smartctl -A -d sat "$DISK" | grep -E '^ *(5|196|197|198|199) '
 
 **[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-if lsblk -dno MODEL "$(readlink -f "$DISK")" | grep -q 'HUH721010ALE600' \
-   && [ -z "$(lsblk -no MOUNTPOINTS "$(readlink -f "$DISK")" | tr -d '[:space:]')" ]; then
-  echo "OK: $(readlink -f "$DISK") is the HGST, nothing on it mounted"
-  sudo parted -s "$DISK" mklabel gpt mkpart media ext4 1MiB 100% \
-    && sudo udevadm settle \
-    && sudo mkfs.ext4 -L media -m 0 -T largefile "$DISK-part1" \
-    && sudo blkid "$DISK-part1"
-else
-  echo "STOP: DISK is not the HGST or something on it is mounted. Nothing changed."
-fi
+cd ~/home-server && bash scripts/media-drive-format.sh
 ```
-Erases the new drive and creates one ext4 filesystem on it. The `if` refuses
-to touch anything unless `$DISK` resolves to the HGST with nothing mounted, so
-a wrong or unset `$DISK` can never reach the NVMe. If mkfs asks
+Erases the new drive and creates one ext4 filesystem on it. The script finds
+the HGST by model among USB disks, stops unless there is exactly one with
+nothing mounted (so it can never pick the NVMe), shows the disk, and only
+writes after you type `ERASE`. If mkfs asks
 `contains a ... file system ... Proceed anyway? (y,N)`, that's a leftover
-signature from the drive's previous life: answer `y` (the `if` already
-confirmed it's the HGST).
+signature from the drive's previous life: answer `y`.
 `-m 0` skips ext4's 5% root reserve, which would waste 500 GB on a media
 disk. `largefile` means fewer inodes, which suits big video files and still
 leaves millions. Note the `UUID="…"` from `blkid` for step 4.
