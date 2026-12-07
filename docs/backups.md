@@ -43,11 +43,22 @@ backups.** On B2, deleting a file through the S3 API without a version ID only
    is only for recovery.
 3. Cost of this setup: pruned data lingers 30 days as hidden versions, which
    adds roughly a month of churn to storage. That's pennies at this size.
-4. On the server, add to `.env`:
+4. On the server, add the **restricted** key to `.env` (prompts, hides the
+   secret, refuses anything that isn't a restricted key's length, then
+   recreates only Backrest):
    ```bash
-   BACKREST_B2_KEY_ID=<keyID>
-   BACKREST_B2_APP_KEY=<applicationKey>
+   cd ~/home-server \
+   && read -rp 'B2 keyID (005...): ' KID && read -rsp 'B2 applicationKey (K005..., hidden): ' KEY && echo \
+   && [ ${#KID} -eq 25 ] && [ ${#KEY} -eq 31 ] \
+   && sed -i '/^BACKREST_B2_KEY_ID=/d;/^BACKREST_B2_APP_KEY=/d' .env \
+   && printf 'BACKREST_B2_KEY_ID=%s\nBACKREST_B2_APP_KEY=%s\n' "$KID" "$KEY" >> .env \
+   && unset KID KEY && docker compose up -d backrest
    ```
+   A restricted keyID is 25 characters starting `005`; its applicationKey is
+   31 starting `K005`. A **12-character** keyID is the master key: B2's S3 API
+   rejects it ("Malformed Access Key Id"), and it must never be on the server
+   anyway (it can delete everything). The web UI's *Add Application Key* can't
+   make the no-delete key ("Read and Write" includes `deleteFiles`); use the CLI.
 
 ## 2. First start
 
@@ -86,9 +97,12 @@ sudo tailscale serve --bg --https=8443 http://127.0.0.1:9898
 | Name | `b2` |
 | URI | `s3:https://s3.<region>.backblazeb2.com/<bucket>/home-server` |
 | Password | generate a long random one (`openssl rand -base64 32`) |
-| Env vars | none (the AWS_* keys come from `.env`) |
-| Prune policy | weekly, max unused 10% (with the no-delete key, pruned packs become hidden versions that B2 purges after 30 days) |
-| Check policy | monthly, read 5% of data |
+| Env vars | `AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}` and `AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}` (Backrest's form requires them per repo; the `${…}` pulls the real values from the container, i.e. from `.env`, so the secret never lands in Backrest's config) |
+| Prune policy | cron `0 0 1 * *` (monthly, 1st at 00:00), clock **Local**, max unused 10% (with the no-delete key, pruned packs become hidden versions that B2 purges after 30 days, so pruning less often means less churn) |
+| Check policy | cron `0 1 15 * *` (monthly, 15th at 01:00), clock **Local**, read 5% of data |
+
+Use **Test Configuration** before Submit: it proves the B2 key from `.env`
+and the URI work.
 
 **Store the repository password in two places that survive the server dying:**
 Vaultwarden, since clients keep an offline copy of the vault, *and* paper or a
