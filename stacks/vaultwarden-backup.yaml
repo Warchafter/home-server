@@ -10,7 +10,7 @@
 #
 # VERIFY BACKUPS:
 #   docker compose logs vaultwarden-backup   # Check backup runs
-#   docker exec vaultwarden-backup ls /bitwarden/backup  # List backup files
+#   docker exec vaultwarden-backup ls -l /bitwarden/archive  # List kept backups
 #
 # RESTORE (this container mounts the data volume read-only, so restore with a
 # one-off read-write run of the same image):
@@ -60,15 +60,19 @@ services:
       - ZIP_PASSWORD=${VAULTWARDEN_BACKUP_ZIP_PASSWORD:?Set VAULTWARDEN_BACKUP_ZIP_PASSWORD in .env}
       # Rclone remote name — matches the remote defined in vaultwarden/rclone.conf
       - RCLONE_REMOTE_NAME=VaultwardenBackup
-      # Backup destination path on the rclone remote (the local volume)
-      - RCLONE_REMOTE_DIR=/bitwarden/backup
+      # Backup destination on the rclone remote (the local volume). Must NOT be
+      # /bitwarden/backup: that is the image's scratch dir, which it empties
+      # after every upload. Pointing the remote there too wiped every backup
+      # right after it was made (found 2026-12-07 in a Backrest test restore).
+      - RCLONE_REMOTE_DIR=/bitwarden/archive
       # Vaultwarden data directory inside this container
       - DATA_DIR=/bitwarden/data
     volumes:
       # Vaultwarden data — read-only, we only need to read the SQLite database
       - vaultwarden_data:/bitwarden/data:ro
-      # Backup output directory
-      - vaultwarden_backup:/bitwarden/backup
+      # Kept backups (the rclone remote dir above), separate from the image's
+      # scratch dir /bitwarden/backup
+      - vaultwarden_backup:/bitwarden/archive
       # Rclone config — pre-configured local remote (see vaultwarden/rclone.conf)
       - ../vaultwarden/rclone.conf:/config/rclone/rclone.conf:ro
     # Reads the data volume and writes a local volume (rclone remote is
