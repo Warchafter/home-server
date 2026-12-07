@@ -7,14 +7,15 @@ deduplicated, incremental snapshots sent to B2.
 
 **What gets backed up:** Docker volumes (all app configs and databases,
 including Vaultwarden and its daily dumps), this repo with `.env`, Syncthing
-data, and the book/comic library.
-**What doesn't:** movies/TV and downloads. They can be downloaded again, and
+data, and the book library.
+**What doesn't:** movies/TV, downloads, and the comics/manga library
+(`/srv/media/comics`, scanlations from MangaDex). They can be downloaded again, and
 the Sonarr/Radarr databases that list them *are* backed up.
 
 **Privacy:** restic encrypts on the server before upload. B2 stores only
 ciphertext, and can see sizes and upload times, nothing else.
 
-Cost: roughly 10–30 GB of data, about $0.06–0.18/month on B2 ($6/TB).
+Cost: about 1–2 GB today (first snapshot 3.6 GiB incl. manga since excluded), well under $0.05/month on B2 ($6/TB).
 
 ---
 
@@ -98,8 +99,8 @@ sudo tailscale serve --bg --https=8443 http://127.0.0.1:9898
 | URI | `s3:https://s3.<region>.backblazeb2.com/<bucket>/home-server` |
 | Password | generate a long random one (`openssl rand -base64 32`) |
 | Env vars | `AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}` and `AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}` (Backrest's form requires them per repo; the `${…}` pulls the real values from the container, i.e. from `.env`, so the secret never lands in Backrest's config) |
-| Prune policy | cron `0 0 1 * *` (monthly, 1st at 00:00), clock **Local**, max unused 10% (with the no-delete key, pruned packs become hidden versions that B2 purges after 30 days, so pruning less often means less churn) |
-| Check policy | cron `0 1 15 * *` (monthly, 15th at 01:00), clock **Local**, read 5% of data |
+| Prune policy | cron `30 4 1 * *` (monthly, 1st at 04:30 — after the 03:00 backup, outside evening gaming), clock **Local**, max unused 10% (with the no-delete key, pruned packs become hidden versions that B2 purges after 30 days, so pruning less often means less churn) |
+| Check policy | cron `30 4 15 * *` (monthly, 15th at 04:30), clock **Local**, read 5% of data |
 
 Use **Test Configuration** before Submit: it proves the B2 key from `.env`
 and the URI work.
@@ -134,6 +135,7 @@ Excludes (one per line):
 /userdata/docker-volumes/*jellyfin_config/_data/metadata
 /userdata/docker-volumes/storyteller_data/_data/tmp
 /userdata/home-server/.git
+/userdata/comics
 ```
 Prometheus history and Jellyfin's downloaded artwork come back on their own.
 The Backrest volumes are excluded so it doesn't back up its own cache.
