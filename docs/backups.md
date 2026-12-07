@@ -140,9 +140,16 @@ Excludes (one per line):
 Prometheus history and Jellyfin's downloaded artwork come back on their own.
 The Backrest volumes are excluded so it doesn't back up its own cache.
 
-*Hooks (optional):* add a Discord or Telegram hook on **CONDITION_SNAPSHOT_ERROR**
-and **CONDITION_ANY_ERROR**, so a failing backup alerts you instead of failing
-silently.
+*Failure alerts:* on each **repository** (*Edit → Hooks → Add Hook*), add a
+**Shoutrrr** hook on **CONDITION_ANY_ERROR** (covers failed backups, prunes,
+checks and forgets) with a Telegram URL built from the alert-check bot in `.env`.
+Print it in your own terminal on the server and copy it into the hook (it
+contains the bot token; don't paste it anywhere else):
+```bash
+awk -F= '/^ALERT_TELEGRAM_BOT_TOKEN=/{t=substr($0,index($0,"=")+1)} /^ALERT_TELEGRAM_CHAT_ID=/{c=substr($0,index($0,"=")+1)} END{gsub(/["\047]/,"",t); gsub(/["\047]/,"",c); print "telegram://" t "@telegram?chats=" c}' ~/home-server/.env
+```
+Test it once with *Test Hook* if offered, or briefly break the URI. alert-check
+separately warns when the newest Vaultwarden zip is missing or over 50 h old.
 
 Run the plan once by hand (*Backup Now*) and watch the first snapshot finish.
 
@@ -186,9 +193,26 @@ the volumes with `docker compose create`, restore each `docker-volumes/<name>/_d
 into `/var/lib/docker/volumes/<name>/_data` with the containers stopped, then
 `docker compose up -d`.
 
-## Later: a local copy (3-2-1)
+## Local copy on the media HDD (3-2-1)
 
-B2 is the offsite copy. Once the SATA drive is in, add a second repository
-pointing at it (for example `/backup` mounted read-write only for Backrest) and a second
-plan with the same paths. That gives you fast local restores, and a copy that
-doesn't depend on the internet connection or B2.
+B2 is the offsite copy. A second restic repository on the 10 TB HDD gives fast
+local restores that don't depend on the internet or B2. Backrest mounts
+`/srv/media/.backrest-repo` at `/local-repo` (stacks/backrest.yaml).
+
+1. Create the folder **root-owned, 0700** before (re)creating Backrest, so the
+   media containers (uid 1000) can neither read nor delete it:
+   ```bash
+   findmnt /srv/media && sudo install -d -o root -g root -m 0700 /srv/media/.backrest-repo
+   cd ~/home-server && docker compose up -d --no-deps backrest
+   ```
+2. *Repositories → Add Repository:* name `hdd`, URI `/local-repo`, a **new**
+   password (Vaultwarden + paper, like the B2 one), no env vars. Prune cron
+   `0 5 1 * *`, check cron `0 5 15 * *` reading **100%** (it's local and small),
+   both clock Local. Add the same Shoutrrr failure hook.
+3. *Plans → Add Plan:* `daily-hdd`, repository `hdd`, path `/userdata`, the same
+   excludes as `daily`, cron `30 3 * * *` (Local), retention 14 daily, 8 weekly,
+   24 monthly (local space is plentiful). *Backup Now* once.
+
+This copy is on the same server, so ransomware on the server could delete it;
+the no-delete B2 key is what protects against that. It covers a dead NVMe or a
+bad restore from B2.

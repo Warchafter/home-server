@@ -68,6 +68,10 @@ services:
       - ${SYNCTHING_DATA_PATH:-/srv/syncthing}:/userdata/syncthing:ro
       - ${MEDIA_PATH:-/srv/media}/books:/userdata/books:ro
       - ${MEDIA_PATH:-/srv/media}/comics:/userdata/comics:ro
+      # --- local restic repository on the media HDD (second copy, 3-2-1) ---
+      # Create it root-owned 0700 first (docs/backups.md "Local copy"): the
+      # media containers run as uid 1000, so they can't read or delete it.
+      - ${MEDIA_PATH:-/srv/media}/.backrest-repo:/local-repo
     ports:
       - "127.0.0.1:9898:9898"  # host loopback only — see ACCESS above
     networks:
