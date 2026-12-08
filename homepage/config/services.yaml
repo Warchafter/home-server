@@ -197,6 +197,13 @@
         server: local
         container: grafana
 
+    - Command Center:
+        icon: mdi-radar
+        href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8110"
+        description: Live topology, requests & event log
+        server: local
+        container: command-center
+
     - Uptime Kuma:
         icon: uptime-kuma.png
         href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8090"

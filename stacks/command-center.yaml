@@ -1,0 +1,76 @@
+# =============================================================================
+# Command Center - Live Read-Only Dashboard
+# =============================================================================
+# A custom dashboard alongside Homepage (command-center/app.py):
+#   01 topology   every container as a node; animated particles are the real
+#                 per-container traffic from cAdvisor/Prometheus
+#   02 requests   Seerr request -> Sonarr/Radarr search -> qBittorrent progress
+#                 -> import -> ready, one card per movie / TV season
+#   03 event log  container start/stop/OOM/health, grabs/imports/failures,
+#                 finished torrents, new requests, VPN exit changes
+# Access: http://SERVER_IP:8110 (via Caddy). ?view=requests shows only the
+# request cards, sized for a phone.
+#
+# READ-ONLY: Docker via dockerproxy's GET allowlist; Prometheus queries; GETs
+# to Sonarr/Radarr/Seerr/Gluetun's public-IP route; qBittorrent GETs plus its
+# login POST (5-minute backoff after a failed login, so a wrong password
+# can't trip qBittorrent's IP ban). API keys stay in this container; posters
+# are proxied through /api/poster.
+#
+# NO AUTH on the page, same as Homepage: it shows container names, torrent
+# and request titles, and the VPN exit IP to anyone who can reach :8110 —
+# fine while the server is LAN/Tailscale only. Put it behind auth before
+# exposing anything publicly.
+#
+# SEERR_API_KEY is optional (Seerr > Settings > General > API Key). Without
+# it the request cards start at the download and don't show who asked.
+#
+# UI work away from the server: DEMO=1 python app.py (synthetic data).
+# =============================================================================
+
+services:
+  command-center:
+    build: ../command-center
+    container_name: command-center
+    restart: unless-stopped
+    labels:
+      - "diun.enable=false"   # locally built; no registry to watch
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - DOCKER_PROXY_URL=http://dockerproxy:2375
+      - PROMETHEUS_URL=http://prometheus:9090
+      - SONARR_API_KEY=${SONARR_API_KEY:-}
+      - RADARR_API_KEY=${RADARR_API_KEY:-}
+      - SEERR_API_KEY=${SEERR_API_KEY:-}
+      - QBITTORRENT_USER=${QBITTORRENT_USER:-admin}
+      - QBITTORRENT_PASS=${QBITTORRENT_PASS:-}
+    networks:
+      - proxy        # reach the apps and Gluetun, and be reachable by Caddy
+      - monitoring   # reach Prometheus (internal-only network)
+      - dockerapi    # read-only Docker API
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          pids: 128
+          cpus: "0.25"
+          memory: 192m
+
+networks:
+  proxy:
+    external: true
+  dockerapi:
+    external: true
+  monitoring:
+    external: true

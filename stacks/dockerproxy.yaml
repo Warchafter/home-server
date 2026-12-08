@@ -5,9 +5,10 @@
 # the host. Instead of mounting it directly into Homepage, we proxy it through
 # this container which only exposes safe, read-only API endpoints.
 #
-# Clients: Homepage (status/stats), Diun (image metadata) and the MCP server
-# (inspect/logs/events/df). They reach it on the internal `dockerapi` network,
-# which nothing else joins and which has no route out.
+# Clients: Homepage (status/stats), Diun (image metadata), the MCP server
+# (inspect/logs/events/df) and Command Center (list/events). They reach it on
+# the internal `dockerapi` network, which nothing else joins and which has no
+# route out.
 #
 # ACCESS: allowlist in dockerproxy/haproxy.cfg — GET only, list/inspect/logs/
 # stats/events/images/df. The stock CONTAINERS=1 flag also allowed GET
@@ -40,7 +41,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ../dockerproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     networks:
-      - dockerapi    # internal-only; joined by homepage, diun and mcp, nothing else
+      - dockerapi    # internal-only; joined by homepage, diun, mcp and command-center, nothing else
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2375/version || exit 1"]
       interval: 30s

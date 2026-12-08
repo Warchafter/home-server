@@ -50,6 +50,7 @@ include:
   - path: stacks/storyteller.yaml
   # --- Phase 4: AI Integration ---
   - path: stacks/mcp.yaml
+  - path: stacks/command-center.yaml
 
 # =============================================================================
 # Shared Networks
