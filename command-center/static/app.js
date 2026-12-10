@@ -307,23 +307,41 @@ const field = (() => {
   let pat = null, patDim = null, patM = null, noise = null;
   let mouse = null;  // [x, y] while hovering
 
-  // --- spec geometry
-  const G = { top: 8, bottom: 6, left: 16, right: 8, cx: new Map(), cw: 6, pps: 0.5 };
+  // --- spec geometry: one horizontal lane per container, lined up with its
+  // pill in the CH list; time runs left to right, NOW at the right edge.
+  const G = { top: 6, bottom: 6, left: 8, right: 10, lanes: new Map(), groups: [], pps: 1, gutter: false };
   function specLayout() {
-    G.cx.clear();
-    const n = COLS.length || 1;
-    const groups = new Set(COLS.map((c) => c.group)).size;
-    const fw = W - G.left - G.right;
-    G.cw = fw / (n + 0.8 * Math.max(0, groups - 1));
-    let x = G.left, prev = null;
-    for (const c of COLS) {
-      if (prev && c.group !== prev) x += 0.8 * G.cw;
-      G.cx.set(c.name, x + G.cw / 2);
-      x += G.cw; prev = c.group;
+    if (!W) return;
+    G.lanes.clear(); G.groups = [];
+    const first = COLS.length ? pills.el(COLS[0].name) : null;
+    G.gutter = !(first && first.offsetParent);   // CH list hidden (phone): labels go in a left gutter
+    G.left = G.gutter ? 78 : 8;
+    let prev = null, prevY = 0;
+    if (!G.gutter) {
+      const wr = wrap.getBoundingClientRect();
+      for (const c of COLS) {
+        const li = pills.el(c.name).parentElement.getBoundingClientRect();
+        const y = li.top + li.height / 2 - wr.top;
+        if (prev && c.group !== prev) G.groups.push((prevY + y) / 2);
+        G.lanes.set(c.name, { y, h: Math.max(4, li.height - 6) });
+        prev = c.group; prevY = y;
+      }
+    } else {
+      const n = COLS.length || 1, ng = new Set(COLS.map((c) => c.group)).size;
+      const lh = (H - G.top - G.bottom) / (n + 0.7 * Math.max(0, ng - 1));
+      let y = G.top;
+      for (const c of COLS) {
+        if (prev && c.group !== prev) { G.groups.push(y + lh * 0.35); y += 0.7 * lh; }
+        G.lanes.set(c.name, { y: y + lh / 2, h: Math.max(3, lh - 4) });
+        y += lh; prev = c.group;
+      }
     }
-    G.pps = (H - G.top - G.bottom) / WINDOW_S;
+    G.pps = (W - G.left - G.right) / WINDOW_S;
+    wfDirty = true;
+    ruler.build({ left: G.left, right: W - G.right, width: W });
   }
-  const yOf = (ts) => G.top + (nowS() - ts) * G.pps;
+  const xOf = (ts) => W - G.right - (nowS() - ts) * G.pps;
+  new ResizeObserver(() => specLayout()).observe($('#pills'));
 
   // --- map model
   const nodes = new Map();
@@ -405,7 +423,7 @@ const field = (() => {
       }
       return wctx.createPattern(t, 'repeat');
     })();
-    specLayout(); mapLayout(); ruler.build();
+    specLayout(); mapLayout();
   }
   new ResizeObserver(resize).observe(wrap);
   document.fonts?.ready.then(() => { font = getComputedStyle(document.body).fontFamily; mapDirty = true; });
@@ -430,7 +448,7 @@ const field = (() => {
     const all = Object.values(S.containers);
     const run = all.filter((c) => c.state === 'running').length;
     $('#fmeta').textContent = mode === 'spec'
-      ? `WIN ${WINDOW_S / 60}M / STEP ${WF.step}S / ${COLS.length} CH / RX+TX`
+      ? `ROW = CONTAINER / TIME > NOW / BRIGHT+THICK = TRAFFIC / ${WINDOW_S / 60}M`
       : `${run}/${all.length} UNITS / ${edges.length} LINKS`;
     document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   }
@@ -448,10 +466,9 @@ const field = (() => {
   // anchor of a channel at a time: SPEC = (column, row of ts); MAP = node
   function anchor(name, ts) {
     if (mode === 'spec') {
-      const x = G.cx.get(name);
-      if (x == null) return null;
-      const y = ts == null ? G.top : yOf(ts);
-      return [x, clamp(y, G.top, H - G.bottom)];
+      const L = G.lanes.get(name);
+      if (!L) return null;
+      return [ts == null ? W - G.right : clamp(xOf(ts), G.left, W - G.right), L.y];
     }
     const n = nodes.get(name);
     return n ? [n.x, n.y] : null;
@@ -482,93 +499,95 @@ const field = (() => {
   function buildSpec() {
     wfDirty = false;
     wfRef = nowS();
-    const g = wctx;
+    const g = wctx, R = W - G.right;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    const ly = (ts) => G.top + (wfRef - ts) * G.pps;
+    const lx = (ts) => R - (wfRef - ts) * G.pps;
     g.save();  // noise floor, anchored to absolute time so it scrolls with the data
-    g.translate(0, (wfRef * G.pps) % 256);
+    g.translate(-((wfRef * G.pps) % 256), 0);
     g.fillStyle = noise;
-    g.fillRect(0, -256, W, H + 512);
+    g.fillRect(0, 0, W + 512, H);
     g.restore();
-    const rows = WF.rows, h = Math.max(1, WF.step * G.pps + 0.6);
+    const rows = WF.rows, w = Math.max(1, WF.step * G.pps + 0.6);
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
-      const y = ly(r.ts);
-      if (y > H) break;
+      const x1 = lx(r.ts);
+      if (x1 < G.left - w) break;
       for (const c of COLS) {
+        const L = G.lanes.get(c.name);
+        if (!L) continue;
         const lv = level(r.v[c.name]);
         if (lv <= 0) continue;
-        const bw = Math.max(1, G.cw * (0.08 + 0.7 * lv));
+        const bh = Math.max(1, L.h * (0.1 + 0.9 * lv));
         g.fillStyle = ramp(0.14 + 0.86 * lv);
-        g.fillRect(Math.round(G.cx.get(c.name) - bw / 2), y, Math.ceil(bw), h);
+        g.fillRect(x1 - w, Math.round(L.y - bh / 2), w, Math.ceil(bh));
       }
     }
     bake(wfL, g, 0.45);
   }
 
   function drawSpec() {
-    const now = nowS();
-    // vertical grid only: hairline per column, dim line per group
-    let prev = null;
-    for (const c of COLS) {
-      const x = Math.round(G.cx.get(c.name));
-      ctx.fillStyle = C.g0; ctx.fillRect(x, G.top, 1, H - G.top - G.bottom);
-      if (prev && c.group !== prev) {
-        ctx.fillStyle = C.g1;
-        ctx.fillRect(Math.round(x - G.cw * 0.9), G.top, 1, H - G.top - G.bottom);
-      }
-      prev = c.group;
-    }
-    if (wfDirty || (now - wfRef) * G.pps > 8) buildSpec();
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, G.top, W, H - G.top - G.bottom); ctx.clip();
-    ctx.drawImage(wfL, 0, (now - wfRef) * G.pps, W, H);
-    ctx.restore();
-    // time ticks on the left edge (minute / 5 minutes), scrolling
+    const now = nowS(), R = W - G.right, fh = H - G.top - G.bottom;
+    // grid: a vertical line per minute (brighter every 5), lane centre hairlines, group separators
     const m0 = Math.floor(now / 60) * 60;
     for (let t = m0; t > now - WINDOW_S - 60; t -= 60) {
-      const y = yOf(t);
-      if (y < G.top || y > H - G.bottom) continue;
-      const five = Math.round(t / 60) % 5 === 0;
-      ctx.fillStyle = five ? C.g3 : C.g2;
-      ctx.fillRect(2, y, five ? 9 : 5, 1);
+      const x = Math.round(xOf(t));
+      if (x < G.left || x > R) continue;
+      ctx.fillStyle = Math.round(t / 60) % 5 === 0 ? C.g1 : C.g0;
+      ctx.fillRect(x, G.top, 1, fh);
     }
-    // attention: hatched band down an alerting column
+    ctx.fillStyle = C.g0;
+    for (const L of G.lanes.values()) ctx.fillRect(G.left, Math.round(L.y), R - G.left, 1);
+    ctx.fillStyle = C.g1;
+    for (const y of G.groups) ctx.fillRect(G.left, Math.round(y), R - G.left, 1);
+    if (wfDirty || (now - wfRef) * G.pps > 8) buildSpec();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(G.left, 0, R - G.left, H); ctx.clip();
+    ctx.drawImage(wfL, -(now - wfRef) * G.pps, 0, W, H);
+    ctx.restore();
+    // attention: hatched along the lane from the alert's onset to now
     for (const a of ALERTS) {
-      const x = G.cx.get(a.col);
-      if (x == null) continue;
+      const L = G.lanes.get(a.col);
+      if (!L) continue;
+      const x0 = clamp(xOf(a.ts), G.left, R);
       ctx.fillStyle = a.sev === 2 ? pat : patDim;
-      ctx.globalAlpha = a.sev === 2 ? 0.28 : 0.5;
-      const y0 = clamp(yOf(a.ts), G.top, H - G.bottom);
-      ctx.fillRect(x - G.cw / 2 + 1, G.top, G.cw - 2, y0 - G.top);
+      ctx.globalAlpha = a.sev === 2 ? 0.35 : 0.5;
+      ctx.fillRect(x0, L.y - L.h / 2, R - x0, L.h);
       ctx.globalAlpha = 1;
     }
-    // events as signal marks at their column and time
+    // events: a tick across the lane at the moment it happened
     for (const ev of S.events) {
-      const y = yOf(ev.ts);
-      if (y < G.top || y > H - G.bottom) continue;
+      const x = xOf(ev.ts);
+      if (x < G.left || x > R) continue;
       const p = ev._p || (ev._p = parseEvent(ev));
-      const x = G.cx.get(p.col);
-      if (x == null) continue;
+      const L = G.lanes.get(p.col);
+      if (!L) continue;
       ctx.fillStyle = p.sev === 2 ? C.h : p.sev === 1 ? C.b : C.p;
-      ctx.fillRect(Math.round(x - G.cw / 2) + 1, y, Math.max(2, Math.round(G.cw) - 2), 1);
-      ctx.fillRect(Math.round(x) - 1, y - 1, 3, 3);
+      ctx.fillRect(Math.round(x), Math.round(L.y - L.h / 2) - 1, 1, Math.round(L.h) + 2);
+      ctx.fillRect(Math.round(x) - 1, Math.round(L.y) - 1, 3, 3);
     }
-    // NOW edge + column ticks
-    ctx.fillStyle = C.g2; ctx.fillRect(G.left - 4, G.top - 1, W - G.left - G.right + 8, 1);
-    ctx.fillStyle = C.g3;
-    for (const c of COLS) ctx.fillRect(Math.round(G.cx.get(c.name)), G.top - 4, 1, 3);
-    // tracked column: thin brackets
-    const tx = G.cx.get(TRACK);
-    if (tx != null) {
+    // NOW edge
+    ctx.fillStyle = C.g3; ctx.fillRect(R, G.top, 1, fh);
+    // tracked lane: thin rails above and below
+    const T = G.lanes.get(TRACK);
+    if (T) {
       ctx.fillStyle = HOVER ? C.p : C.g3;
-      ctx.fillRect(Math.round(tx - G.cw / 2) - 1, G.top, 1, H - G.top - G.bottom);
-      ctx.fillRect(Math.round(tx + G.cw / 2), G.top, 1, H - G.top - G.bottom);
+      ctx.fillRect(G.left, Math.round(T.y - T.h / 2) - 2, R - G.left, 1);
+      ctx.fillRect(G.left, Math.round(T.y + T.h / 2) + 2, R - G.left, 1);
     }
-    if (mouse && HOVER) {  // crosshair row while hovering
+    if (G.gutter) {  // phone: no CH list, so label the lanes here
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      for (const c of COLS) {
+        const L = G.lanes.get(c.name);
+        ctx.font = `${Math.min(14, Math.max(10, L.h + 4)) | 0}px ${font}`;
+        ctx.fillStyle = c.name === TRACK ? C.b : alertFor(c.name) ? C.h : C.g3;
+        ctx.fillText(ab(c.name), 4, L.y + 1);
+      }
+      ctx.textBaseline = 'alphabetic';
+    }
+    if (mouse && HOVER) {  // crosshair at the hovered moment
       ctx.fillStyle = C.g2;
-      ctx.fillRect(G.left, Math.round(mouse[1]), W - G.left - G.right, 1);
+      ctx.fillRect(Math.round(clamp(mouse[0], G.left, R)), G.top, 1, fh);
     }
   }
 
@@ -724,9 +743,9 @@ const field = (() => {
   // ------------------------------------------------ hover / click
   function pick(mx, my) {
     if (mode === 'spec') {
-      if (my < G.top - 6 || my > H) return null;
-      let best = null, bd = G.cw * 0.75;
-      for (const [name, x] of G.cx) { const d = Math.abs(x - mx); if (d < bd) { bd = d; best = name; } }
+      if (mx > W - G.right + 6) return null;
+      let best = null, bd = 1e9;
+      for (const [name, L] of G.lanes) { const d = Math.abs(L.y - my); if (d < bd && d <= Math.max(6, L.h / 2 + 3)) { bd = d; best = name; } }
       return best;
     }
     let best = null, bd = 24;
@@ -763,10 +782,10 @@ const field = (() => {
     const mem = c.mem != null ? `${fmtSz(c.mem)}${c.lim && c.lim < 1e15 ? ` / ${fmtSz(c.lim)}` : ''}` : '-';
     let past = '';
     if (mode === 'spec' && at) {
-      const ts = nowS() - (at[1] - G.top) / G.pps;
+      const ts = nowS() - (W - G.right - at[0]) / G.pps;
       let best = null;
       for (const r of WF.rows) if (!best || Math.abs(r.ts - ts) < Math.abs(best.ts - ts)) best = r;
-      if (best && Math.abs(best.ts - ts) < WF.step * 2) past = row(`T-${fmtDur(nowS() - best.ts)}`, `${fmtR(best.v[name])}`);
+      if (at[0] >= G.left && best && Math.abs(best.ts - ts) < WF.step * 2) past = row(`T-${fmtDur(nowS() - best.ts)}`, `${fmtR(best.v[name])}`);
     }
     const url = linkFor(name);
     return `<div class="tt">${esc(ab(name))}</div>` +
@@ -1073,16 +1092,18 @@ const SRC_ORDER = Object.keys(SRC_ABBR);
 const ruler = (() => {
   const root = $('#ruler');
   root.innerHTML = '<div class="tape" id="tape"></div><div class="srcs" id="srcs"></div><div class="tc"><span class="dim">T+</span> <span id="tc">--:--:--</span></div>';
-  function build() {
+  // Ticks sit exactly under the SPEC field's time axis (same x as the lanes).
+  function build(ax) {
+    if (ax) build.ax = ax;
+    const { left, right, width } = build.ax || { left: 0, right: 1, width: 1 };
+    document.documentElement.style.setProperty('--fw', `${width}px`);
     const tape = $('#tape');
     const mins = WINDOW_S / 60;
+    const pct = (m) => ((left + (1 - m / mins) * (right - left)) / width) * 100;
     let html = '';
-    for (let m = 0; m <= mins; m++) {
-      const x = (1 - m / mins) * 100;
-      html += `<i class="${m % 5 ? 'minor' : ''}" style="left:${x}%"></i>`;
-    }
-    for (const m of [20, 15, 10, 5, 1]) if (m <= mins) html += `<b class="${m === mins ? 'first' : ''}" style="left:${(1 - m / mins) * 100}%">-${m}M</b>`;
-    html += '<b class="now" style="left:calc(100% - 18px)">NOW</b>';
+    for (let m = 0; m <= mins; m++) html += `<i class="${m % 5 ? 'minor' : ''}" style="left:${pct(m)}%"></i>`;
+    for (const m of [20, 15, 10, 5, 1]) if (m <= mins) html += `<b class="${m === mins ? 'first' : ''}" style="left:${pct(m)}%">-${m}M</b>`;
+    html += `<b class="now" style="left:${pct(0)}%">NOW</b>`;
     tape.innerHTML = html;
   }
   function update() {

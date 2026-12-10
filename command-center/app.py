@@ -150,4 +150,6 @@ app = Starlette(
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), log_level="warning", access_log=False)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), log_level="warning", access_log=False,
+                # SSE streams never end on their own; don't hold up `docker stop` (exit 137)
+                timeout_graceful_shutdown=2)
