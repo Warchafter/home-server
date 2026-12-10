@@ -177,6 +177,24 @@ class Prom:
     def __init__(self, st) -> None:
         self.st = st
         self.hot = False
+        self.seeded = False
+
+    async def seed_waterfall(self, c: httpx.AsyncClient) -> None:
+        """Backfill the waterfall from Prometheus so a restart doesn't blank it."""
+        from state import WF_SEND, WF_STEP_S
+        end = time.time()
+        q = f"{CONTAINER_Q['rx']} + {CONTAINER_Q['tx']}"
+        r = await c.get(f"{PROM}/api/v1/query_range",
+                        params={"query": q, "start": end - WF_SEND * WF_STEP_S, "end": end, "step": WF_STEP_S})
+        r.raise_for_status()
+        rows: dict[float, dict] = {}
+        for item in r.json()["data"]["result"]:
+            name = item["metric"].get("name")
+            if not name:
+                continue
+            for ts, val in item["values"]:
+                rows.setdefault(float(ts), {})[name] = round(float(val))
+        self.st.wf_seed([{"ts": ts, "v": v} for ts, v in sorted(rows.items())])
 
     async def _q(self, c: httpx.AsyncClient, q: str) -> list:
         r = await c.get(f"{PROM}/api/v1/query", params={"query": q})
@@ -191,6 +209,12 @@ class Prom:
             keys = list(CONTAINER_Q) + [f"host:{k}" for k in HOST_Q]
             queries = list(CONTAINER_Q.values()) + list(HOST_Q.values())
             results = await asyncio.gather(*(self._q(c, q) for q in queries))
+            if not self.seeded:
+                self.seeded = True  # one attempt; the live sampler fills in regardless
+                try:
+                    await self.seed_waterfall(c)
+                except Exception:  # noqa: BLE001
+                    pass
         metrics: dict[str, dict] = {}
         host: dict = {}
         for key, res in zip(keys, results):

@@ -3,9 +3,10 @@
 Command Center: a live, read-only dashboard for the home server.
 
   GET /                 the page (static/)
-  GET /api/stream       Server-Sent Events: `hello` (full snapshot + recent
-                        events), then `state` every few seconds and `event`
-                        as things happen
+  GET /api/stream       Server-Sent Events: `hello` (full snapshot, recent
+                        events, waterfall history), then `state` every few
+                        seconds, `wf` (a waterfall row) every 5 s and
+                        `event` as things happen
   GET /api/snapshot     the same snapshot as JSON (debugging)
   GET /api/poster/{app}/{id}   cached Sonarr/Radarr poster, so API keys stay
                         on the server and the browser never talks to the apps
@@ -33,7 +34,7 @@ from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from state import State
+from state import WF_STEP_S, State
 
 STATIC = Path(__file__).parent / "static"
 TICK_S = 3
@@ -53,6 +54,15 @@ async def ticker() -> None:
             STATE.source("ticker", False, e)
 
 
+async def waterfall() -> None:
+    while True:
+        await asyncio.sleep(WF_STEP_S)
+        try:
+            STATE.broadcast("wf", STATE.wf_sample())
+        except Exception as e:  # noqa: BLE001
+            STATE.source("ticker", False, e)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     if DEMO:
@@ -62,6 +72,7 @@ async def lifespan(_app):
         import sources
         tasks = sources.start(STATE)
     tasks.append(asyncio.create_task(ticker()))
+    tasks.append(asyncio.create_task(waterfall()))
     yield
     for t in tasks:
         t.cancel()

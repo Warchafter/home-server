@@ -3,50 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0908">
+<meta name="theme-color" content="#000000">
 <title>Command Center</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230a0908'/%3E%3Cpath d='M2 14 L14 14 L14 2 Z' fill='%23dcd6c4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Crect x='2.5' y='2.5' width='11' height='11' fill='none' stroke='%23ff9d00'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23ffc95e'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/VT323.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <div id="boot" aria-hidden="true"><pre id="boot-log"></pre></div>
-<div id="link" class="link-lost" hidden>LINK LOST &mdash; RECONNECTING</div>
+<div id="link" class="link-lost" hidden>LINK LOST / RECONNECTING</div>
 
-<header class="top">
-  <div class="brand"><span class="mark">&#9698;</span> COMMAND CENTER <span class="host" id="host">wachacha-server</span></div>
-  <div class="chips" id="chips"></div>
-  <div class="clock" id="clock">--:--:--</div>
-</header>
+<header class="bar" id="bar" aria-label="System status"></header>
 
-<main>
-  <section class="panel map" aria-label="Topology">
-    <h2><span class="idx">01</span> TOPOLOGY <span class="meta" id="map-meta"></span></h2>
-    <div class="map-wrap" id="map-wrap">
-      <canvas id="map" role="img" aria-label="Live map of the server's containers and the traffic between them"></canvas>
+<main id="main">
+  <section class="field" aria-label="Live field">
+    <div class="fhead">
+      <span class="lbl">FIELD</span>
+      <button type="button" class="mode" data-mode="spec">[SPEC]</button>
+      <button type="button" class="mode" data-mode="map">[MAP]</button>
+      <span class="fmeta" id="fmeta"></span>
+    </div>
+    <div class="fwrap" id="fwrap">
+      <canvas id="fcv" role="img" aria-label="Live field: per-container traffic waterfall or topology map"></canvas>
       <div id="tip" class="tip" hidden></div>
     </div>
-    <div class="legend">
-      <span><i class="lg web"></i>web / api</span>
-      <span><i class="lg tunnel"></i>vpn tunnel</span>
-      <span><i class="lg dns"></i>dns</span>
-      <span><i class="lg backup"></i>backup</span>
-      <span><i class="lg cpu"></i>cpu arc</span>
-      <span class="hint">hover a node &middot; click to open</span>
+  </section>
+
+  <aside class="list" aria-label="Containers">
+    <div class="shead"><span class="lbl">CH</span><span id="lmeta"></span></div>
+    <ol id="pills" class="pills"></ol>
+  </aside>
+
+  <section class="side">
+    <div class="req" aria-label="Requests">
+      <div class="shead"><span class="lbl">REQ</span><span id="req-meta"></span></div>
+      <div id="journeys" class="journeys"></div>
+    </div>
+    <div class="log" aria-label="Event log">
+      <div class="shead"><span class="lbl">LOG</span><span id="feed-meta"></span></div>
+      <ol id="feed" class="feed"></ol>
     </div>
   </section>
 
-  <section class="panel requests" aria-label="Requests">
-    <h2><span class="idx">02</span> REQUESTS <span class="meta" id="req-meta"></span></h2>
-    <div id="journeys" class="journeys"></div>
-  </section>
-
-  <section class="panel feed-panel" aria-label="Event log">
-    <h2><span class="idx">03</span> EVENT LOG <span class="meta" id="feed-meta"></span></h2>
-    <ol id="feed" class="feed"></ol>
-  </section>
+  <canvas id="ov" class="ov" aria-hidden="true"></canvas>
 </main>
 
-<footer class="status" id="sources"></footer>
+<footer class="ruler" id="ruler" aria-label="Timeline"></footer>
 <script type="module" src="/static/app.js"></script>
 </body>
 </html>

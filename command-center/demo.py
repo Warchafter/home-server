@@ -186,7 +186,35 @@ class Demo:
             await asyncio.sleep(1)
 
 
+def seed_waterfall(st) -> None:
+    """40 min of plausible history: idle chatter, a download, a stream, backups."""
+    from state import WF_SEND, WF_STEP_S
+    now = time.time()
+    rows = []
+    for i in range(WF_SEND, 0, -1):
+        ts = now - i * WF_STEP_S
+        v = {}
+        for n in NAMES:
+            rx, tx = BASE.get(n, (200, 200))
+            v[n] = round((rx + tx) * (0.6 + 0.8 * random.random()))
+        m = i * WF_STEP_S / 60  # minutes ago
+        if 6 < m < 31:
+            dl = 6e6 * (0.7 + 0.3 * math.sin(m)) * (0.8 + 0.4 * random.random())
+            v["gluetun"] = v["qbittorrent"] = round(dl)
+        if 14 < m < 26:
+            v["jellyfin"] = round(2.3e6 * (0.9 + 0.2 * random.random()))
+            v["caddy"] = round(2.4e6 * (0.9 + 0.2 * random.random()))
+        if int(m) % 15 == 3:
+            v["backrest"] = round(1.2e6)
+        if 20 < m < 21.5:
+            v["prowlarr"] = round(9e4)
+            v["flaresolverr"] = round(6e4)
+        rows.append({"ts": ts, "v": v})
+    st.wf_seed(rows)
+
+
 def start(st) -> list:
     d = Demo(st)
     d.tick(0)
+    seed_waterfall(st)
     return [asyncio.create_task(d.run())]

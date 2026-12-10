@@ -8,6 +8,10 @@ import asyncio
 import time
 from collections import deque
 
+WF_STEP_S = 5          # one waterfall row per 5 s
+WF_KEEP = 720          # 1 h of rows in memory
+WF_SEND = 480          # 40 min sent to a new browser
+
 
 class State:
     def __init__(self) -> None:
@@ -23,6 +27,7 @@ class State:
         self.seerr_titles: dict[tuple, dict] = {}
         self.sources: dict[str, dict] = {}
         self.events: deque = deque(maxlen=300)
+        self.wf: deque = deque(maxlen=WF_KEEP)   # {"ts", "v": {name: bytes/s rx+tx}}
         self._subs: set[asyncio.Queue] = set()
         self._seq = 0
 
@@ -43,6 +48,37 @@ class State:
         if publish:
             self.broadcast("event", ev)
         return ev
+
+    # -- waterfall -----------------------------------------------------------
+    def wf_sample(self) -> dict:
+        """One row of per-container traffic (rx+tx bytes/s) for the waterfall."""
+        v = {}
+        for name in self.containers:
+            m = self.metrics.get(name, {})
+            v[name] = round((m.get("rx") or 0) + (m.get("tx") or 0))
+        # qBittorrent shares Gluetun's netns; its own 5 s counters are finer
+        # than cAdvisor's 60 s scrape, so let them drive both columns.
+        q = round((self.qbit.get("dl") or 0) + (self.qbit.get("up") or 0))
+        for name in ("qbittorrent", "gluetun"):
+            if name in v:
+                v[name] = max(v[name], q)
+        row = {"ts": round(time.time(), 2), "v": v}
+        self.wf.append(row)
+        return row
+
+    def wf_seed(self, rows: list[dict]) -> None:
+        """Prepend history (e.g. from Prometheus) older than anything sampled live."""
+        if not rows:
+            return
+        live = list(self.wf)
+        cutoff = live[0]["ts"] if live else float("inf")
+        merged = [r for r in rows if r["ts"] < cutoff] + live
+        self.wf = deque(merged[-WF_KEEP:], maxlen=WF_KEEP)
+
+    def wf_compact(self, n: int = WF_SEND) -> dict:
+        rows = list(self.wf)[-n:]
+        names = sorted({k for r in rows for k in r["v"]})
+        return {"step": WF_STEP_S, "names": names, "rows": [[r["ts"], *(r["v"].get(k, 0) for k in names)] for r in rows]}
 
     # -- pub/sub -------------------------------------------------------------
     def subscribe(self) -> asyncio.Queue:
@@ -91,4 +127,5 @@ class State:
         }
         if events:
             snap["events"] = sorted(self.events, key=lambda e: e["ts"])[-events:]
+            snap["wf"] = self.wf_compact()
         return snap
