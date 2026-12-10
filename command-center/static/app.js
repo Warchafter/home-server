@@ -299,10 +299,12 @@ const DASH = { dns: [1, 3], backup: [6, 3, 1, 3], volume: [1, 4], tunnel: [8, 5]
 // ---------------------------------------------------------------- the field (SPEC | MAP)
 const field = (() => {
   const wrap = $('#fwrap'), cv = $('#fcv'), ctx = cv.getContext('2d'), tip = $('#tip');
-  const small = document.createElement('canvas'), sctx = small.getContext('2d');
-  let W = 0, H = 0, dpr = 1, portrait = false, lastT = performance.now(), lastSpec = 0, font = 'VT323';
+  const mk = () => { const c = document.createElement('canvas'); return [c, c.getContext('2d')]; };
+  const [wfL, wctx] = mk(), [mapL, mctx] = mk(), [blurC, bctx] = mk();
+  let wfRef = 0, wfDirty = true, mapDirty = true, mapKey = '';
+  let W = 0, H = 0, dpr = 1, portrait = false, lastT = performance.now(), font = '"VT323", monospace';
   let mode = ['spec', 'map'].includes(params.get('field')) ? params.get('field') : (store.get('cc.field') === 'map' ? 'map' : 'spec');
-  let pat = null, patDim = null, noise = null;
+  let pat = null, patDim = null, patM = null, noise = null;
   let mouse = null;  // [x, y] while hovering
 
   // --- spec geometry
@@ -386,8 +388,12 @@ const field = (() => {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = r.width; H = r.height;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    for (const c of [wfL, mapL]) { c.width = cv.width; c.height = cv.height; }
+    wfDirty = mapDirty = true;
+    font = getComputedStyle(document.body).fontFamily;
     portrait = H > W * 1.15;
     pat = hatch(ctx, 'rgba(255,243,196,0.8)', 5);
+    patM = hatch(mctx, 'rgba(255,243,196,0.8)', 5);
     patDim = hatch(ctx, 'rgba(255,201,94,0.22)', 6);
     noise = (() => {  // sparse dim speckle that scrolls with the data: the noise floor
       const t = document.createElement('canvas');
@@ -397,11 +403,12 @@ const field = (() => {
         g.fillStyle = Math.random() < 0.85 ? C.g0 : C.g1;
         g.fillRect((Math.random() * 256) | 0, (Math.random() * 256) | 0, Math.random() < 0.7 ? 1 : 2, 1);
       }
-      return ctx.createPattern(t, 'repeat');
+      return wctx.createPattern(t, 'repeat');
     })();
     specLayout(); mapLayout(); ruler.build();
   }
   new ResizeObserver(resize).observe(wrap);
+  document.fonts?.ready.then(() => { font = getComputedStyle(document.body).fontFamily; mapDirty = true; });
 
   function update() {
     if (columns()) { pills.build(); specLayout(); }
@@ -416,6 +423,7 @@ const field = (() => {
     }
     for (const name of [...nodes.keys()]) if (!live.has(name)) { nodes.delete(name); changed = true; }
     if (changed && W) mapLayout();
+    mapDirty = true;
     meta();
   }
   function meta() {
@@ -428,6 +436,7 @@ const field = (() => {
   }
   function setMode(m) {
     mode = m; store.set('cc.field', m);
+    wfDirty = mapDirty = true;
     hideTip(); meta();
   }
   document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -448,34 +457,82 @@ const field = (() => {
     return n ? [n.x, n.y] : null;
   }
 
+  // ------------------------------------------------ cached layers
+  // Glow is the expensive part (a blur of the whole field). It's baked into
+  // cached layers that only rebuild when data changes; each frame just slides
+  // or blits them and draws the few moving things (particles, callouts) on top.
+  function bake(c, g, alpha) {
+    const sw = Math.max(1, (c.width / 4) | 0), sh = Math.max(1, (c.height / 4) | 0);
+    blurC.width = sw; blurC.height = sh;
+    bctx.imageSmoothingEnabled = true; bctx.imageSmoothingQuality = 'high';
+    if ('filter' in bctx) bctx.filter = 'blur(1.5px)';
+    bctx.drawImage(c, 0, 0, sw, sh);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = alpha;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(blurC, 0, 0, c.width, c.height);
+    g.restore();
+  }
+
   // ------------------------------------------------ SPEC renderer
+  // The waterfall layer is drawn relative to wfRef (its build time) and slid
+  // down by (now - wfRef) * pps each frame: smooth sub-pixel scroll for free.
+  function buildSpec() {
+    wfDirty = false;
+    wfRef = nowS();
+    const g = wctx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const ly = (ts) => G.top + (wfRef - ts) * G.pps;
+    g.save();  // noise floor, anchored to absolute time so it scrolls with the data
+    g.translate(0, (wfRef * G.pps) % 256);
+    g.fillStyle = noise;
+    g.fillRect(0, -256, W, H + 512);
+    g.restore();
+    const rows = WF.rows, h = Math.max(1, WF.step * G.pps + 0.6);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      const y = ly(r.ts);
+      if (y > H) break;
+      for (const c of COLS) {
+        const lv = level(r.v[c.name]);
+        if (lv <= 0) continue;
+        const bw = Math.max(1, G.cw * (0.08 + 0.7 * lv));
+        g.fillStyle = ramp(0.14 + 0.86 * lv);
+        g.fillRect(Math.round(G.cx.get(c.name) - bw / 2), y, Math.ceil(bw), h);
+      }
+    }
+    bake(wfL, g, 0.45);
+  }
+
   function drawSpec() {
     const now = nowS();
-    // noise floor, scrolling with time
-    ctx.save();
-    ctx.translate(0, (now * G.pps) % 256);
-    ctx.fillStyle = noise;
-    ctx.fillRect(0, -256, W, H + 512);
-    ctx.restore();
     // vertical grid only: hairline per column, dim line per group
     let prev = null;
     for (const c of COLS) {
-      const x = Math.round(G.cx.get(c.name)) + 0.5;
-      ctx.fillStyle = C.g0; ctx.fillRect(x - 0.5, G.top, 1, H - G.top - G.bottom);
+      const x = Math.round(G.cx.get(c.name));
+      ctx.fillStyle = C.g0; ctx.fillRect(x, G.top, 1, H - G.top - G.bottom);
       if (prev && c.group !== prev) {
         ctx.fillStyle = C.g1;
-        ctx.fillRect(Math.round(x - G.cw * 0.5 - G.cw * 0.4), G.top, 1, H - G.top - G.bottom);
+        ctx.fillRect(Math.round(x - G.cw * 0.9), G.top, 1, H - G.top - G.bottom);
       }
       prev = c.group;
     }
+    if (wfDirty || (now - wfRef) * G.pps > 8) buildSpec();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, G.top, W, H - G.top - G.bottom); ctx.clip();
+    ctx.drawImage(wfL, 0, (now - wfRef) * G.pps, W, H);
+    ctx.restore();
     // time ticks on the left edge (minute / 5 minutes), scrolling
     const m0 = Math.floor(now / 60) * 60;
     for (let t = m0; t > now - WINDOW_S - 60; t -= 60) {
-      const y = Math.round(yOf(t)) + 0.5;
+      const y = yOf(t);
       if (y < G.top || y > H - G.bottom) continue;
       const five = Math.round(t / 60) % 5 === 0;
       ctx.fillStyle = five ? C.g3 : C.g2;
-      ctx.fillRect(2, y - 0.5, five ? 9 : 5, 1);
+      ctx.fillRect(2, y, five ? 9 : 5, 1);
     }
     // attention: hatched band down an alerting column
     for (const a of ALERTS) {
@@ -487,22 +544,6 @@ const field = (() => {
       ctx.fillRect(x - G.cw / 2 + 1, G.top, G.cw - 2, y0 - G.top);
       ctx.globalAlpha = 1;
     }
-    // the waterfall: newest row at the top, time flows down
-    const rows = WF.rows, h = Math.max(1, WF.step * G.pps + 0.6);
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const r = rows[i];
-      const y = yOf(r.ts);
-      if (y > H - G.bottom) break;
-      if (y + h < G.top) continue;
-      const yy = Math.max(G.top, y), hh = Math.min(h, H - G.bottom - yy);
-      for (const c of COLS) {
-        const lv = level(r.v[c.name]);
-        if (lv <= 0) continue;
-        const bw = Math.max(1, G.cw * (0.08 + 0.7 * lv));
-        ctx.fillStyle = ramp(0.14 + 0.86 * lv);
-        ctx.fillRect(Math.round(G.cx.get(c.name) - bw / 2), yy, Math.ceil(bw), hh);
-      }
-    }
     // events as signal marks at their column and time
     for (const ev of S.events) {
       const y = yOf(ev.ts);
@@ -511,12 +552,13 @@ const field = (() => {
       const x = G.cx.get(p.col);
       if (x == null) continue;
       ctx.fillStyle = p.sev === 2 ? C.h : p.sev === 1 ? C.b : C.p;
-      ctx.fillRect(Math.round(x - G.cw / 2) + 1, Math.round(y), Math.max(2, Math.round(G.cw) - 2), 1);
-      ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+      ctx.fillRect(Math.round(x - G.cw / 2) + 1, y, Math.max(2, Math.round(G.cw) - 2), 1);
+      ctx.fillRect(Math.round(x) - 1, y - 1, 3, 3);
     }
     // NOW edge + column ticks
     ctx.fillStyle = C.g2; ctx.fillRect(G.left - 4, G.top - 1, W - G.left - G.right + 8, 1);
-    for (const c of COLS) { ctx.fillStyle = C.g3; ctx.fillRect(Math.round(G.cx.get(c.name)), G.top - 4, 1, 3); }
+    ctx.fillStyle = C.g3;
+    for (const c of COLS) ctx.fillRect(Math.round(G.cx.get(c.name)), G.top - 4, 1, 3);
     // tracked column: thin brackets
     const tx = G.cx.get(TRACK);
     if (tx != null) {
@@ -524,55 +566,118 @@ const field = (() => {
       ctx.fillRect(Math.round(tx - G.cw / 2) - 1, G.top, 1, H - G.top - G.bottom);
       ctx.fillRect(Math.round(tx + G.cw / 2), G.top, 1, H - G.top - G.bottom);
     }
-    // crosshair row while hovering
-    if (mouse && HOVER) {
+    if (mouse && HOVER) {  // crosshair row while hovering
       ctx.fillStyle = C.g2;
       ctx.fillRect(G.left, Math.round(mouse[1]), W - G.left - G.right, 1);
     }
   }
 
   // ------------------------------------------------ MAP renderer
-  const rate = (n, dir) => (n ? (dir === 'rx' ? n.rx : n.tx) : 0);
-  function flows(e) {
+  const rate = (n, dir, target) => (n ? (dir === 'rx' ? (target ? n.rxT : n.rx) : (target ? n.txT : n.tx)) : 0);
+  function flows(e, target = false) {
     if (!e.driver) return [0, 0];
     const d = nodes.get(e.driver);
     if (!d) return [0, 0];
-    return e.driver === e.b ? [rate(d, 'rx'), rate(d, 'tx')] : [rate(d, 'tx'), rate(d, 'rx')];
+    return e.driver === e.b ? [rate(d, 'rx', target), rate(d, 'tx', target)] : [rate(d, 'tx', target), rate(d, 'rx', target)];
   }
   const spawnRate = (Bps) => (Bps * 8 < 4e3 ? 0 : Math.min(14, 0.55 * Math.log2((Bps * 8) / 4e3) + 0.35));
   const isDown = (n) => !n.virtual && n.c && (n.c.state !== 'running' || n.c.health === 'unhealthy');
-  function path(e, off = 0) {
-    ctx.beginPath();
-    e.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + 0.5 + off, y + 0.5 + off) : ctx.moveTo(x + 0.5 + off, y + 0.5 + off)));
+  function path(g, e, off = 0) {
+    g.beginPath();
+    e.pts.forEach(([x, y], i) => (i ? g.lineTo(x + 0.5 + off, y + 0.5 + off) : g.moveTo(x + 0.5 + off, y + 0.5 + off)));
   }
+  const related = (e) => !HOVER || e.a === HOVER || e.b === HOVER;
+  const nodeRelated = (n) => !HOVER || n.name === HOVER || edges.some((e) => (e.a === HOVER || e.b === HOVER) && (e.A === n || e.B === n));
+
+  // static part: links (minus the animated tunnel), nodes, labels
+  function buildMap() {
+    mapDirty = false;
+    const g = mctx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    for (const e of edges) {
+      if (e.kind === 'tunnel') continue;
+      const [abR, baR] = flows(e, true);
+      const act = level(abR + baR);
+      const broken = isDown(e.A) || isDown(e.B);
+      g.save();
+      g.globalAlpha = related(e) ? 1 : 0.3;
+      g.lineWidth = 1;
+      g.strokeStyle = broken ? C.h : ramp((e.kind === 'api' || e.kind === 'volume' ? 0.18 : 0.26) + act * 0.55);
+      if (DASH[e.kind]) g.setLineDash(DASH[e.kind]);
+      if (broken) g.setLineDash([3, 4]);
+      if (e.kind === 'netns') {
+        g.lineWidth = 3; g.strokeStyle = C.p; path(g, e); g.stroke();
+        g.lineWidth = 1; g.strokeStyle = C.k; path(g, e); g.stroke();
+      } else { path(g, e); g.stroke(); }
+      g.restore();
+    }
+    const tiny = W < 700;
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (const n of nodes.values()) {
+      const down = isDown(n);
+      const lv = level(n.rxT + n.txT);
+      const isOn = n.name === TRACK;
+      const r = n.virtual ? 9 : GATEWAYS.has(n.name) ? 7 : INFRA.has(n.name) ? 4 : 6;
+      const { x, y } = n;
+      g.globalAlpha = nodeRelated(n) ? 1 : 0.35;
+      g.fillStyle = C.k;
+      g.strokeStyle = down ? C.h : isOn ? C.b : ramp(0.32 + lv * 0.6);
+      g.lineWidth = 1;
+      g.beginPath();
+      if (GATEWAYS.has(n.name)) { g.moveTo(x + 0.5, y - r - 0.5); g.lineTo(x + r + 1.5, y + 0.5); g.lineTo(x + 0.5, y + r + 1.5); g.lineTo(x - r - 0.5, y + 0.5); g.closePath(); }
+      else g.rect(x - r + 0.5, y - r + 0.5, r * 2, r * 2);
+      g.fill(); g.stroke();
+      if (n.virtual) g.strokeRect(x - r + 4.5, y - r + 4.5, r * 2 - 8, r * 2 - 8);
+      if (down) { g.fillStyle = patM; g.fill(); }
+      else if (lv > 0.15) {  // core brightness = traffic
+        g.fillStyle = ramp(0.2 + lv * 0.8);
+        const c = Math.max(2, Math.round(r * 0.9));
+        g.fillRect(x - c / 2 + 0.5, y - c / 2 + 0.5, c, c);
+      }
+      if (!n.virtual && n.cpu > 0.02) {  // cpu: a short bar above the node
+        g.fillStyle = ramp(0.45 + Math.min(1, n.cpu) * 0.55);
+        g.fillRect(x - r, y - r - 4, Math.max(1, Math.round(Math.min(1, n.cpu) * (r * 2 + 1))), 1);
+      }
+      const label = n.virtual ? VIRTUAL[n.name] : ab(n.name);
+      g.font = `${n.virtual ? 17 : tiny ? 14 : 15}px ${font}`;
+      g.fillStyle = down ? C.h : isOn ? C.b : lv > 0.45 ? C.p : C.g3;
+      if (!(tiny && INFRA.has(n.name) && !isOn)) g.fillText(label, x, y + r + 14);
+      if (n.name === 'internet') {
+        g.font = `14px ${font}`;
+        g.fillStyle = S.vpn.country ? C.p0 : C.h;
+        g.fillText(S.vpn.country ? `VPN ${S.vpn.country.toUpperCase()}` : 'VPN DOWN', x, y + r + 27);
+      } else if (isOn || (!tiny && lv > 0.55)) {
+        g.font = `14px ${font}`;
+        g.fillStyle = C.p0;
+        g.fillText(`RX ${fmtR(n.rxT)} TX ${fmtR(n.txT)}`, x, y + r + 27);
+      }
+      g.globalAlpha = 1;
+    }
+    bake(mapL, g, 0.4);
+  }
+
   function drawMap(dt, t) {
     const k = Math.min(1, dt * 1.5);
     for (const n of nodes.values()) { n.rx += (n.rxT - n.rx) * k; n.tx += (n.txT - n.tx) * k; }
-    const focusName = HOVER || null;
-    const hot = focusName ? new Set(edges.filter((e) => e.a === focusName || e.b === focusName)) : null;
+    const key = `${HOVER}|${TRACK}`;
+    if (key !== mapKey) { mapKey = key; mapDirty = true; }
+    if (mapDirty) buildMap();
+    ctx.drawImage(mapL, 0, 0, W, H);
 
     for (const e of edges) {
       const [abR, baR] = flows(e);
-      const act = level(abR + baR);
-      const dim = hot ? (hot.has(e) ? 1 : 0.3) : 1;
       const broken = isDown(e.A) || isDown(e.B);
-      ctx.save();
-      ctx.globalAlpha = dim;
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = broken ? C.h : ramp((e.kind === 'api' || e.kind === 'volume' ? 0.18 : 0.26) + act * 0.55);
-      if (DASH[e.kind]) ctx.setLineDash(DASH[e.kind]);
-      if (broken) ctx.setLineDash([3, 4]);
-      if (e.kind === 'tunnel') {
+      if (e.kind === 'tunnel') {  // the one animated link
+        const act = level(abR + baR);
+        ctx.save();
+        ctx.globalAlpha = related(e) ? 1 : 0.3;
+        ctx.setLineDash(DASH.tunnel);
         ctx.lineDashOffset = REDUCED ? 0 : -t * (6 + act * 40);
-        ctx.strokeStyle = ramp(0.55 + act * 0.4);
-        path(e, -1.5); ctx.stroke(); path(e, 1.5); ctx.stroke();
-      } else if (e.kind === 'netns') {
-        ctx.lineWidth = 3; ctx.strokeStyle = C.p; path(e); ctx.stroke();
-        ctx.lineWidth = 1; ctx.strokeStyle = C.k; path(e); ctx.stroke();
-      } else {
-        path(e); ctx.stroke();
+        ctx.strokeStyle = broken ? C.h : ramp(0.55 + act * 0.4);
+        path(ctx, e, -1.5); ctx.stroke(); path(ctx, e, 1.5); ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
       if (!REDUCED) {
         [abR, baR].forEach((Bps, dir) => {
           e.acc[dir] += spawnRate(Bps) * dt;
@@ -590,72 +695,14 @@ const field = (() => {
       p.t += p.v * dt;
       if (p.t >= 1) { particles.splice(i, 1); continue; }
       const [x, y] = at(p.e, p.dir === 0 ? p.t : 1 - p.t);
-      ctx.globalAlpha = (hot ? (hot.has(p.e) ? 1 : 0.25) : 1) * Math.min(1, Math.sin(Math.PI * p.t) * 2.5);
+      const a = (related(p.e) ? 1 : 0.25) * Math.min(1, Math.sin(Math.PI * p.t) * 2.5);
       ctx.fillStyle = p.c;
+      ctx.globalAlpha = a * 0.16;  // cheap glow: a soft square under the pixel
+      ctx.fillRect(Math.round(x) - p.s, Math.round(y) - p.s, p.s * 2, p.s * 2);
+      ctx.globalAlpha = a;
       ctx.fillRect(Math.round(x - p.s / 2), Math.round(y - p.s / 2), p.s, p.s);
     }
     ctx.globalAlpha = 1;
-
-    const tiny = W < 700;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    for (const n of nodes.values()) {
-      const down = isDown(n);
-      const lv = level(n.rx + n.tx);
-      const isOn = n.name === TRACK;
-      const dim = hot ? (n.name === focusName || [...hot].some((e) => e.A === n || e.B === n) ? 1 : 0.35) : 1;
-      const r = n.virtual ? 9 : GATEWAYS.has(n.name) ? 7 : INFRA.has(n.name) ? 4 : 6;
-      const { x, y } = n;
-      ctx.globalAlpha = dim;
-      ctx.fillStyle = C.k;
-      ctx.strokeStyle = down ? C.h : isOn ? C.b : ramp(0.32 + lv * 0.6);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      if (GATEWAYS.has(n.name)) { ctx.moveTo(x + 0.5, y - r - 0.5); ctx.lineTo(x + r + 1.5, y + 0.5); ctx.lineTo(x + 0.5, y + r + 1.5); ctx.lineTo(x - r - 0.5, y + 0.5); ctx.closePath(); }
-      else ctx.rect(x - r + 0.5, y - r + 0.5, r * 2, r * 2);
-      ctx.fill(); ctx.stroke();
-      if (n.virtual) ctx.strokeRect(x - r + 4.5, y - r + 4.5, r * 2 - 8, r * 2 - 8);
-      if (down) { ctx.fillStyle = pat; ctx.fill(); }
-      else if (lv > 0.15) {  // core brightness = traffic
-        ctx.fillStyle = ramp(0.2 + lv * 0.8);
-        const c = Math.max(2, Math.round(r * 0.9));
-        ctx.fillRect(x - c / 2 + 0.5, y - c / 2 + 0.5, c, c);
-      }
-      if (!n.virtual && n.cpu > 0.02) {  // cpu: a short bar above the node
-        ctx.fillStyle = ramp(0.45 + Math.min(1, n.cpu) * 0.55);
-        ctx.fillRect(x - r, y - r - 4, Math.max(1, Math.round(Math.min(1, n.cpu) * (r * 2 + 1))), 1);
-      }
-      const label = n.virtual ? VIRTUAL[n.name] : ab(n.name);
-      ctx.font = `${n.virtual ? 17 : tiny ? 14 : 15}px ${font}`;
-      ctx.fillStyle = down ? C.h : isOn ? C.b : lv > 0.45 ? C.p : C.g3;
-      if (!(tiny && INFRA.has(n.name) && !isOn)) ctx.fillText(label, x, y + r + 14);
-      if (n.name === 'internet') {
-        ctx.font = `14px ${font}`;
-        ctx.fillStyle = S.vpn.country ? C.p0 : C.h;
-        ctx.fillText(S.vpn.country ? `VPN ${S.vpn.country.toUpperCase()}` : 'VPN DOWN', x, y + r + 27);
-      } else if (isOn || (!tiny && lv > 0.55)) {
-        ctx.font = `14px ${font}`;
-        ctx.fillStyle = C.p0;
-        ctx.fillText(`RX ${fmtR(n.rx)} TX ${fmtR(n.tx)}`, x, y + r + 27);
-      }
-      ctx.globalAlpha = 1;
-    }
-    ctx.textAlign = 'left';
-  }
-
-  function bloom() {
-    const sw = Math.max(1, (cv.width / 4) | 0), sh = Math.max(1, (cv.height / 4) | 0);
-    if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
-    sctx.clearRect(0, 0, sw, sh);
-    sctx.imageSmoothingQuality = 'high';
-    if ('filter' in sctx) sctx.filter = 'blur(1.5px)';
-    sctx.drawImage(cv, 0, 0, sw, sh);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.38;
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(small, 0, 0, cv.width, cv.height);
-    ctx.restore();
   }
 
   function frame(now) {
@@ -663,21 +710,16 @@ const field = (() => {
     if (!W) return;
     const dt = Math.min(0.1, (now - lastT) / 1000);
     lastT = now;
-    // SPEC moves at well under 1 px/s: 20 fps is plenty. MAP particles want every frame.
-    if (mode === 'spec' && now - lastSpec < 50) return;
-    lastSpec = now;
-    font = getComputedStyle(document.body).fontFamily;
     pickTrack();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = C.k;
     ctx.fillRect(0, 0, W, H);
     if (mode === 'spec') drawSpec(); else drawMap(dt, now / 1000);
     drawCallouts(ctx, anchor, W, H, font, pat);
-    bloom();
     overlay.draw();
-    if (mouse && HOVER) showTip(HOVER, mouse);
   }
   requestAnimationFrame(frame);
+  setInterval(() => { if (mouse && HOVER) showTip(HOVER, mouse); }, 500);  // refresh tooltip values
 
   // ------------------------------------------------ hover / click
   function pick(mx, my) {
@@ -696,7 +738,7 @@ const field = (() => {
     mouse = [ev.clientX - r.left, ev.clientY - r.top];
     HOVER = pick(...mouse);
     cv.style.cursor = HOVER && linkFor(HOVER) ? 'pointer' : 'crosshair';
-    if (!HOVER) hideTip();
+    if (HOVER) showTip(HOVER, mouse); else hideTip();
   });
   cv.addEventListener('mouseleave', () => { mouse = null; HOVER = null; hideTip(); });
   cv.addEventListener('click', (ev) => {
@@ -743,7 +785,7 @@ const field = (() => {
   }
   function hideTip() { tip.hidden = true; }
 
-  return { update, anchor, meta, el: wrap };
+  return { update, anchor, meta, el: wrap, newRow: () => { wfDirty = true; } };
 })();
 
 // ---------------------------------------------------------------- CH list (pills) + leader overlay
@@ -808,19 +850,38 @@ const overlay = (() => {
     W = r.width; H = r.height;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   }).observe(main);
+  // Redraw only while the leader is growing or something moved; layout is
+  // read at most twice a second (reading it every frame forces reflow).
+  let key = '', geo = null, geoAt = 0, drawn = false;
   function draw() {
     if (!W || !cv.offsetParent) return;
+    const nowP = performance.now();
+    const grow = REDUCED ? 1 : clamp((nowP - trackAt) / 500);
+    const k = `${TRACK}|${HOVER ? 1 : 0}|${W}x${H}`;
+    if (k !== key || nowP - geoAt > 500) {
+      const pill = pills.el(TRACK);
+      const a = field.anchor(TRACK, null);
+      const pr = pill?.getBoundingClientRect();
+      if (!pill || !a || !pr.height) geo = null;
+      else {
+        const mr = main.getBoundingClientRect(), fr = field.el.getBoundingClientRect();
+        geo = {
+          x0: pr.left - mr.left - 2, y0: Math.round(pr.top + pr.height / 2 - mr.top) + 0.5,
+          ax: Math.round(a[0] + fr.left - mr.left) + 0.5, ay: Math.round(a[1] + fr.top - mr.top) + 0.5,
+        };
+      }
+      const sig = JSON.stringify(geo);
+      if (k !== key || sig !== draw.sig) drawn = false;
+      draw.sig = sig; key = k; geoAt = nowP;
+    }
+    if (drawn && grow >= 1) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const pill = pills.el(TRACK);
-    if (!pill) return;
-    const mr = main.getBoundingClientRect(), pr = pill.getBoundingClientRect(), fr = field.el.getBoundingClientRect();
-    const a = field.anchor(TRACK, null);
-    if (!a || pr.height === 0) return;
-    const x0 = pr.left - mr.left - 2, y0 = Math.round(pr.top + pr.height / 2 - mr.top) + 0.5;
-    const ax = Math.round(a[0] + fr.left - mr.left) + 0.5, ay = Math.round(a[1] + fr.top - mr.top) + 0.5;
+    drawn = grow >= 1;
+    if (!geo) return;
+    const { x0, y0, ax, ay } = geo;
     const L1 = Math.abs(x0 - ax), L2 = Math.abs(y0 - ay);
-    const d = (REDUCED ? 1 : clamp((performance.now() - trackAt) / 500)) * (L1 + L2);
+    const d = grow * (L1 + L2);
     ctx.strokeStyle = HOVER ? C.b : C.p; ctx.lineWidth = 1;
     ctx.shadowColor = C.p; ctx.shadowBlur = 5;
     ctx.globalAlpha = HOVER ? 0.95 : 0.6;
@@ -1100,6 +1161,7 @@ function connect() {
     S.boot = d.boot;
     S.linkOk = true;
     loadWf(d.wf);
+    field.newRow();
     apply(d);
     feed.backfill(d.events || []);
     boot.done(d);
@@ -1110,6 +1172,7 @@ function connect() {
     WF.rows.push(JSON.parse(e.data));
     const cut = nowS() - 3600;
     while (WF.rows.length && WF.rows[0].ts < cut) WF.rows.shift();
+    field.newRow();
     pills.update();
   });
   es.addEventListener('event', (e) => feed.push(JSON.parse(e.data), true));
