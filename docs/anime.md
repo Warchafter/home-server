@@ -152,7 +152,8 @@ create the Watching list first and add Plan to Watch later.
 
 1. **TheTVDB metadata.** Ani-Sync matches shows to MAL most reliably with
    TheTVDB metadata.
-   - Go to **Dashboard > Plugins > Catalog > TheTVDB > Install**, then
+   - Go to **Dashboard > Plugins**, set the filter to **Available** (10.11
+     has no Catalog tab), then **TheTVDB > Install**, then
      restart Jellyfin.
 2. **Library.** Go to **Dashboard > Libraries > Add Media Library**.
    - Content type **Shows**, name **Anime**, folder `/media/anime`.
@@ -161,7 +162,10 @@ create the Watching list first and add Plan to Watch later.
 3. **Ani-Sync.**
    - **Dashboard > Plugins > Repositories > +**, URL
      `https://raw.githubusercontent.com/vosmiic/jellyfin-ani-sync/master/manifest.json`.
-   - Go to **Catalog > Ani-Sync > Install**, then restart Jellyfin.
+   - Back on **Plugins**, filter **Available** > **Ani-Sync > Install**, then
+     restart Jellyfin. Jellyfin 10.11.6 gets Ani-Sync 4.1; 4.7 needs
+     Jellyfin 12. Before the 12.4 upgrade (Wave 3), uninstall Ani-Sync, then
+     reinstall it after the upgrade.
    - Open the plugin's settings and set **API endpoint** to
      `http://SERVER_IP:8093`. Check it by opening
      `http://SERVER_IP:8093/AniSync/apiUrlTest`.
