@@ -217,16 +217,23 @@ that needs a transcode; *Dashboard → Activity* shows the method).
 **Then turn autoheal back on and check everything:**
 ```bash
 docker compose start autoheal
-docker compose up -d                 # should now report everything "Running"/"Started" with no recreations
+docker compose --dry-run up -d       # read-only: lists what a real `up -d` would recreate
 docker compose ps --format 'table {{.Name}}\t{{.Status}}'
 python3 scripts/alert-check.py --print
 python3 scripts/alert-check.py --mute 0     # alerts back on; anything still broken is sent on the next run
 ```
 
+The dry run should list nothing to recreate, except `anime-recs` (and
+`caddy`, for port 8111) until docs/anime.md step 4 is done. Don't run a real
+bare `up -d` before then: it would build and start Anime Recs without its MAL
+settings.
+
 **Rollback for a wave 3 service:** stop it, set its old tag back in
 `stacks/<name>.yaml`, restore its tarball into the volume
-(`docker run --rm --volumes-from <name> -v /srv/pre-upgrade-2026-11:/b alpine sh -c 'cd / && tar xzf /b/<name>.tgz'`),
-then start it. Once everything has run cleanly for a week, delete `/srv/pre-upgrade-2026-11`.
+(`docker run --rm --volumes-from <name> -v /srv/pre-upgrade-2026-12:/b alpine sh -c 'cd / && tar xzf /b/<name>.tgz'`),
+then start it. The 2026-12 copies are taken right before wave 3; the wave 0
+ones in `/srv/pre-upgrade-2026-11` are a month older. Once everything has run
+cleanly for a week, delete both folders.
 
 ## Wave 4 — host and Tailscale
 
