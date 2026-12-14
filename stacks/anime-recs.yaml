@@ -1,0 +1,78 @@
+# =============================================================================
+# Anime Recs - Seasonal Anime Picks From Your MyAnimeList
+# =============================================================================
+# A custom app (anime-recs/app.py) that ranks each season's anime against
+# your MAL history and adds picks to Sonarr in one click.
+#   - pulls your public MAL list and builds a taste profile: your average
+#     per studio and genre, your drops, and what you've finished
+#   - pulls the previous / current / next season charts from MAL and ranks
+#     every show; sequels of things you completed rank highest, and each
+#     pick says why ("Continues X (you gave it 9)", "MAPPA: you average 8.4")
+#   - "Add to Sonarr" adds the series as type Anime under /media/anime with
+#     the anime quality profile (just the new season when you've seen the
+#     earlier ones) and Sonarr starts searching
+# Access: http://SERVER_IP:8111 (via Caddy). Setup: docs/anime.md.
+#
+# MAL access is read-only (MAL_CLIENT_ID; nothing can change your MAL
+# account). The only writes are to Sonarr: add a series, monitor a season,
+# start a search. Both POST routes require an X-Anime-Recs header, so other
+# websites open in your browser can't trigger them (CORS preflight).
+#
+# NO AUTH on the page, same as Homepage/Command Center: anyone who can reach
+# :8111 can add series to Sonarr. Fine while the server is LAN/Tailscale
+# only. Put it behind auth before exposing anything publicly.
+#
+# Outbound: api.myanimelist.net (about 1 request/second while refreshing,
+# every REFRESH_HOURS) and raw.githubusercontent.com (Fribb/anime-lists,
+# the MAL -> TVDB id map, once a day). Posters load in your browser from
+# MAL's CDN.
+#
+# UI work away from the server: DEMO=1 python app.py (synthetic data).
+# =============================================================================
+
+services:
+  anime-recs:
+    build: ../anime-recs
+    container_name: anime-recs
+    restart: unless-stopped
+    labels:
+      - "diun.enable=false"   # locally built; no registry to watch
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - MAL_CLIENT_ID=${MAL_CLIENT_ID:-}
+      - MAL_USERNAME=${MAL_USERNAME:-}
+      - SONARR_URL=http://sonarr:8989
+      - SONARR_API_KEY=${SONARR_API_KEY:-}
+      - ANIME_ROOT=/media/anime            # Sonarr's path, not this container's
+      - ANIME_QUALITY_PROFILE=${ANIME_QUALITY_PROFILE:-}
+      - REFRESH_HOURS=6
+    volumes:
+      - anime_recs_data:/data              # caches: list, seasons, related shows, id map
+    networks:
+      - proxy        # reach Sonarr and the internet, and be reachable by Caddy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          pids: 64
+          cpus: "0.25"
+          memory: 192m   # measured: ~60 MB peak while parsing the daily id map
+
+volumes:
+  anime_recs_data:
+    name: anime_recs_data
+
+networks:
+  proxy:
+    external: true

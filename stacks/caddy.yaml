@@ -52,6 +52,7 @@ services:
       - "0.0.0.0:8108:8108"       # Seerr (media requests)
       - "0.0.0.0:8109:8109"       # Storyteller (read-along ebooks)
       - "0.0.0.0:8110:8110"       # Command Center (live dashboard)
+      - "0.0.0.0:8111:8111"       # Anime Recs (seasonal picks)
       # - "443:443"       # HTTPS — uncomment when you add a domain
     volumes:
       # Path is relative to THIS file (stacks/), so ../caddy/ = repo root caddy/

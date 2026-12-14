@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anime Recs</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23c8372d'/%3E%3Ccircle cx='8' cy='8' r='4.2' fill='none' stroke='%23fff' stroke-width='1.4'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/zenkaku-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <h1>Anime Recs</h1>
+      <p class="who" id="who"></p>
+    </div>
+    <div class="sync">
+      <span id="sync-text" class="sync-text"></span>
+      <button type="button" id="refresh" class="btn-ghost">Refresh</button>
+    </div>
+  </div>
+  <nav class="seasons" id="seasons" aria-label="Seasons"></nav>
+</header>
+
+<main class="wrap">
+  <div id="alerts" class="alerts"></div>
+  <div id="progress" class="progress" hidden>
+    <div class="progress-text" id="progress-text"></div>
+    <div class="bar"><span id="progress-bar"></span></div>
+  </div>
+
+  <section class="summary" id="summary" aria-live="polite"></section>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <div class="seg" id="f-type">
+      <button type="button" data-v="all" aria-pressed="true">All</button>
+      <button type="button" data-v="series" aria-pressed="false">Series</button>
+      <button type="button" data-v="movie" aria-pressed="false">Movies</button>
+    </div>
+    <label class="check"><input type="checkbox" id="f-low" checked> Hide weak matches</label>
+    <label class="check"><input type="checkbox" id="f-mine"> Only shows not on my list</label>
+  </div>
+
+  <ol class="picks" id="picks"></ol>
+  <p class="empty" id="empty" hidden></p>
+</main>
+
+<template id="tpl-pick">
+  <li class="pick">
+    <div class="poster"><img alt="" loading="lazy" decoding="async"><span class="poster-fallback"></span></div>
+    <div class="body">
+      <div class="head">
+        <span class="rank"></span>
+        <div class="titles">
+          <h2 class="title"><a target="_blank" rel="noopener"></a></h2>
+          <p class="alt"></p>
+        </div>
+        <div class="seal" role="img"><span class="seal-n"></span><span class="seal-l">match</span></div>
+      </div>
+      <p class="meta"></p>
+      <ul class="reasons"></ul>
+      <p class="tags"></p>
+      <details class="syn"><summary>Synopsis</summary><p></p></details>
+      <div class="actions"></div>
+    </div>
+  </li>
+</template>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

@@ -229,6 +229,15 @@
 	reverse_proxy command-center:8000
 }
 
+# ---------------------------------------------------------------------------
+# Anime Recs — seasonal anime picks ranked against your MyAnimeList
+# Access at: http://SERVER_IP:8111
+# ---------------------------------------------------------------------------
+:8111 {
+	import security_headers
+	reverse_proxy anime-recs:8000
+}
+
 # =============================================================================
 # DOMAIN MODE (uncomment when you have a domain)
 # See docs/adding-a-domain.md for step-by-step instructions.

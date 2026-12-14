@@ -51,6 +51,7 @@ include:
   # --- Phase 4: AI Integration ---
   - path: stacks/mcp.yaml
   - path: stacks/command-center.yaml
+  - path: stacks/anime-recs.yaml
 
 # =============================================================================
 # Shared Networks

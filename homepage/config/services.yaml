@@ -169,6 +169,13 @@
         server: local
         container: seerr
 
+    - Anime Recs:
+        icon: mdi-television-classic
+        href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8111"
+        description: This season's anime, ranked for you
+        server: local
+        container: anime-recs
+
 - Smart Home:
     - Home Assistant:
         icon: home-assistant.png
