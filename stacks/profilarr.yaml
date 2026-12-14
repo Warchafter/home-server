@@ -24,8 +24,19 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Since v1.1 the entrypoint starts as root, creates appuser, chowns
+    # /home/appuser and /config to PUID:PGID, then drops to that user with
+    # gosu. Without these capabilities it crash-loops on the first chown.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     environment:
       - TZ=${TZ:-UTC}
+      - PUID=1000
+      - PGID=1000
     volumes:
       - profilarr_config:/config
     networks:

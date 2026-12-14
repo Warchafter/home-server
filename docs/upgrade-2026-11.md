@@ -150,6 +150,11 @@ docker logs adguard 2>&1 | grep -i 'operation not permitted' | tail -3   # shoul
   Cloudflare-protected indexer in Prowlarr, and drop any Uptime Kuma monitor on
   `flaresolverr:8191`.
 - Bazarr 1.6 removed the Podnapisi provider.
+- Profilarr 1.1's entrypoint runs as root, chowns `/config` and drops to
+  UID 1000 with gosu. With `cap_drop: ALL` alone it crash-loops on
+  `chown: changing ownership of '/home/appuser': Operation not permitted`
+  (happened 2026-12-13). The stack now adds CHOWN, DAC_OVERRIDE, FOWNER,
+  SETUID and SETGID.
 
 **1g. VPN pair, together** (qBittorrent shares Gluetun's network namespace):
 ```bash
