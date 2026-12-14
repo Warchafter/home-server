@@ -17,12 +17,21 @@
 #   - 21027/udp — local discovery (direct, not through Caddy)
 #
 # Access at: http://SERVER_IP:8099 (routed through Caddy)
+#
+# DISABLED (2026-12-14): unused for a year. The "syncthing" profile keeps it
+# out of `docker compose up -d`; its volume and /srv/syncthing are kept (and
+# still backed up by Backrest). Its data is still in the 1.29 format, so the
+# first start below runs the one-way 2.x migration (copy taken first:
+# /srv/pre-upgrade-2026-12/syncthing.tgz). To bring it back:
+#   docker compose --profile syncthing up -d syncthing
+# and restore the Sync tile in homepage/config/services.yaml.
 # =============================================================================
 
 services:
   syncthing:
     image: syncthing/syncthing:2.1.7
     container_name: syncthing
+    profiles: ["syncthing"]   # disabled; see header
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

@@ -87,7 +87,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | Prowlarr | `http://SERVER_IP:8096` | Indexer manager for Sonarr/Radarr |
 | qBittorrent | `http://SERVER_IP:8097` | Download client (VPN-routed via Gluetun) |
 | Home Assistant | `http://SERVER_IP:8098` | Smart home automation |
-| Syncthing | `http://SERVER_IP:8099` | File sync across devices |
+| Syncthing | `http://SERVER_IP:8099` | File sync across devices (**disabled**; see stacks/syncthing.yaml) |
 | Grafana | `http://SERVER_IP:8100` | Metrics dashboards (Prometheus + Grafana) |
 | Kavita | `http://SERVER_IP:8101` | Comics, manga & book reader |
 | Calibre-Web | `http://SERVER_IP:8102` | Ebook library server |

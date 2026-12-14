@@ -188,13 +188,14 @@
           url: http://homeassistant:8123
           key: "{{HOMEPAGE_VAR_HOMEASSISTANT_API_KEY}}"
 
-- Sync:
-    - Syncthing:
-        icon: syncthing.png
-        href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8099"
-        description: File synchronization
-        server: local
-        container: syncthing
+# Syncthing is disabled (stacks/syncthing.yaml); uncomment when it's back.
+# - Sync:
+#     - Syncthing:
+#         icon: syncthing.png
+#         href: "http://{{HOMEPAGE_VAR_SERVER_IP}}:8099"
+#         description: File synchronization
+#         server: local
+#         container: syncthing
 
 - Observability:
     - Grafana:

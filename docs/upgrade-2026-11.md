@@ -197,6 +197,8 @@ docker logs -f uptime-kuma          # wait for the migration to finish and the s
 docker compose up -d homeassistant && docker logs -f homeassistant
 ```
 **3c. Syncthing 1.29 → 2.1** (LevelDB → SQLite, minutes to tens of minutes).
+*Skipped 2026-12-14: Syncthing was disabled instead (stacks/syncthing.yaml
+header). The migration runs whenever it's turned back on.*
 This recreate also narrows the media mount to `books` and `comics` only (commit
 920ce4d). First list the folder paths. Any path under `/srv/media/` other than
 those two needs its own mount line in stacks/syncthing.yaml before you continue,
