@@ -18,7 +18,9 @@ This runs from cron on the host and checks:
     /bitwarden/archive must be under VW_BACKUP_MAX_HOURS old
 
 Sends one message per NEW problem, a reminder every REMIND_HOURS while it
-persists, and a "resolved" message when it clears. Problems listed in
+persists, and a short "back to normal" line when it clears. Messages are kept
+to what you'd act on: no hostname (there is one server), no raw `docker ps`
+status text. Problems listed in
 HOLD_HOURS are only announced once they have lasted that long; pending
 security updates are normal for up to a day (unattended-upgrades installs
 them on its daily run), so they alert only when they are still there after
@@ -40,6 +42,12 @@ Manual use:
     python3 scripts/alert-check.py --print    # show findings, send nothing, touch no state
     python3 scripts/alert-check.py --test     # send a test message to every configured channel
     python3 scripts/alert-check.py --send "text"   # send one message (used by the smartd hook)
+    python3 scripts/alert-check.py --mute 90       # planned maintenance: say nothing for 90 min
+    python3 scripts/alert-check.py --mute 0        # unmute now
+
+While muted, problems are still tracked. Anything that breaks and clears
+during the mute is never mentioned; anything still broken afterwards is
+announced on the first run after it ends.
 """
 
 import argparse
@@ -106,10 +114,7 @@ def check_disk(threshold: float, mounts: list) -> dict:
         # u.free is f_bavail: what non-root processes can still write
         effective_pct = (u.total - u.free) / u.total * 100
         if effective_pct >= threshold:
-            problems[f"disk:{mp}"] = (
-                f"disk {mp} is {effective_pct:.0f}% full for services "
-                f"({u.free / 1e9:.1f} GB left of {u.total / 1e9:.0f} GB)"
-            )
+            problems[f"disk:{mp}"] = f"disk {mp} is {effective_pct:.0f}% full ({u.free / 1e9:.0f} GB left)"
     return problems
 
 
@@ -142,15 +147,19 @@ def check_containers() -> dict:
             continue
         c = json.loads(line)
         name, state, status = c.get("Names", "?"), c.get("State", "?"), c.get("Status", "")
-        if state != "running":
-            problems[f"container:{name}"] = f"{name} is {state} ({status})"
+        if state == "restarting":
+            problems[f"container:{name}"] = f"{name} keeps crashing and restarting — docker logs {name}"
+        elif state != "running":
+            code = re.search(r"Exited \((\d+)\)", status)
+            how = f"stopped (exit code {code.group(1)})" if code else state
+            problems[f"container:{name}"] = f"{name} is {how}"
         elif "unhealthy" in status:
-            problems[f"container:{name}"] = f"{name} is unhealthy ({status})"
+            problems[f"container:{name}"] = f"{name} is running but failing its health check — docker logs {name}"
         elif "health: starting" in status:
             mins = up_minutes(status)
             if mins is not None and mins >= STUCK_MINUTES:
                 problems[f"container:{name}"] = (
-                    f"{name} stuck in health=starting for {mins:.0f} min — crash/restart loop? ({status})"
+                    f"{name} has been starting for {mins:.0f} min, probably a crash loop — docker logs {name}"
                 )
     return problems
 
@@ -162,7 +171,7 @@ def check_patches() -> dict:
     except OSError:
         age_days = None
     if age_days is not None and age_days >= PATCH_GRACE_DAYS:
-        problems["host:reboot"] = f"reboot required for {age_days:.0f} days (sudo reboot to load patched kernel/libs)"
+        problems["host:reboot"] = f"needs a reboot to finish updates ({age_days:.0f} days now) — sudo reboot"
     if os.path.exists(APT_CHECK):
         try:
             # apt-check prints "<upgradable>;<security>" on stderr
@@ -172,9 +181,8 @@ def check_patches() -> dict:
             security = 0
         if security:
             problems["host:security-updates"] = (
-                f"{security} security update(s) not installed after {PATCH_GRACE_DAYS}+ days — "
-                "unattended-upgrades stuck? "
-                "(sudo apt update && sudo apt upgrade)"
+                f"{security} security update(s) still not installed after {PATCH_GRACE_DAYS} days — "
+                "sudo apt update && sudo apt upgrade"
             )
     return problems
 
@@ -193,15 +201,11 @@ def check_vaultwarden_backup() -> dict:
         return {}  # container not running: check_containers already reports that
     stamps = [int(x) for x in r.stdout.split() if x.isdigit()]
     if not stamps:
-        return {"vaultwarden-backup": (
-            "no Vaultwarden backup zips are being kept in /bitwarden/archive "
-            "(docker logs vaultwarden-backup)"
-        )}
+        return {"vaultwarden-backup": "no Vaultwarden backups are being kept — docker logs vaultwarden-backup"}
     age_h = (time.time() - max(stamps)) / 3600
     if age_h > VW_BACKUP_MAX_HOURS:
         return {"vaultwarden-backup": (
-            f"newest Vaultwarden backup is {age_h / 24:.1f} days old — is the nightly "
-            "02:00 run failing? (docker logs vaultwarden-backup)"
+            f"last Vaultwarden backup is {age_h / 24:.1f} days old — docker logs vaultwarden-backup"
         )}
     return {}
 
@@ -223,9 +227,8 @@ def check_media_mount(media_path: str) -> dict:
     # apps fail loudly instead of filling the NVMe — but someone still has to know.
     if media_path in fstab_mountpoints() and not os.path.ismount(media_path):
         return {f"media-mount:{media_path}": (
-            f"{media_path} is not mounted — the media drive is missing or failed "
-            "(check the USB cable/power, then: sudo mount " + media_path + "; "
-            "afterwards restart the media containers)"
+            f"media drive is not mounted at {media_path} — check its USB cable and power, "
+            f"then sudo mount {media_path} and restart the media containers"
         )}
     return {}
 
@@ -240,10 +243,24 @@ def check_downloads(media_path: str) -> dict:
             if Path(f).suffix.lower() in DANGEROUS_EXT:
                 rel = (Path(dirpath) / f).relative_to(root)
                 problems[f"download-exe:{rel}"] = (
-                    f"suspicious file in downloads: {rel} — likely a fake release. "
-                    "Remove it in Sonarr/Radarr (Activity → Queue → Remove from client + Blocklist)"
+                    f"fake release in downloads: {rel} — remove it in Sonarr/Radarr "
+                    "(Activity → Queue → Remove from client + Blocklist)"
                 )
     return problems
+
+
+def label(key: str) -> str:
+    """What a resolved line names: the container, the disk, the file."""
+    kind, _, rest = key.partition(":")
+    return {
+        "container": rest,
+        "disk": f"disk {rest}",
+        "media-mount": "media drive",
+        "download-exe": f"{rest} (removed)",
+        "host": {"reboot": "reboot", "security-updates": "security updates"}.get(rest, rest),
+        "vaultwarden-backup": "Vaultwarden backup",
+        "docker": "docker",
+    }.get(kind, key)
 
 
 # ---------------------------------------------------------------------------
@@ -298,15 +315,23 @@ def main() -> int:
     ap.add_argument("--print", action="store_true", help="print findings, send nothing, do not touch state")
     ap.add_argument("--test", action="store_true", help="send a test message and exit")
     ap.add_argument("--send", metavar="TEXT", help="send TEXT to every configured channel and exit")
+    ap.add_argument("--mute", metavar="MINUTES", type=float,
+                    help="send nothing for MINUTES (planned maintenance); 0 unmutes")
     args = ap.parse_args()
 
     env = load_env()
-    host = socket.gethostname()
     if args.test:
-        ok = send(env, f"✅ alert-check test from {host} — delivery works")
+        ok = send(env, f"✅ alert-check test from {socket.gethostname()} — delivery works")
         return 0 if ok else 1
     if args.send:
-        return 0 if send(env, f"💽 {host}: {args.send}") else 1
+        return 0 if send(env, f"💽 {args.send}") else 1
+    if args.mute is not None:
+        state = load_state()
+        until = time.time() + args.mute * 60
+        state["_mute_until"] = until
+        save_state(state)
+        print(f"muted until {time.strftime('%H:%M', time.localtime(until))}" if args.mute > 0 else "unmuted")
+        return 0
 
     threshold = float(env.get("ALERT_DISK_THRESHOLD", DEFAULT_DISK_THRESHOLD))
     media = env.get("MEDIA_PATH", "/srv/media").rstrip("/") or "/"
@@ -325,6 +350,8 @@ def main() -> int:
 
     now = time.time()
     state = load_state()
+    mute_until = state.pop("_mute_until", 0)
+    muted = now < mute_until
     for k in problems:
         if k not in state:
             # last_sent None = seen but not announced yet (still in its hold period)
@@ -336,11 +363,16 @@ def main() -> int:
                  and now - state[k]["last_sent"] >= REMIND_HOURS * 3600]
     gone = [k for k in state if k not in problems]
     resolved = [k for k in gone if state[k]["last_sent"] is not None]  # never announced -> clear silently
+    if muted:
+        # Problems that start during the mute are never announced, so if they
+        # clear before it ends they vanish silently. Ones announced before
+        # the mute still get their "back to normal" line.
+        new, reminders = [], []
 
     lines = []
-    lines += [f"🔴 {host}: {problems[k]}" for k in new]
-    lines += [f"🟠 {host}: still — {problems[k]}" for k in reminders]
-    lines += [f"✅ {host}: resolved — {state[k]['msg']}" for k in resolved]
+    lines += [f"🔴 {problems[k]}" for k in new]
+    lines += [f"🟠 still: {problems[k]}" for k in reminders]
+    lines += [f"✅ {label(k)} is back to normal" for k in resolved]
 
     for k in new + reminders:
         state[k]["last_sent"] = now
@@ -349,6 +381,8 @@ def main() -> int:
 
     if lines:
         send(env, "\n".join(lines))
+    if muted:
+        state["_mute_until"] = mute_until
     save_state(state)
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
     print(f"{stamp} {len(problems)} active problem(s); sent {len(lines)} line(s)")

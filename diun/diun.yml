@@ -50,3 +50,15 @@ providers:
     endpoint: tcp://dockerproxy:2375
     watchByDefault: true
     watchStopped: false
+
+# Telegram token and chat id come from .env (DIUN_NOTIF_TELEGRAM_*); only the
+# message format lives here. One line per new version instead of Diun's
+# default "Docker tag … which you subscribed to through docker provider is
+# available on … registry (triggered by diun host)". Sent silently: version
+# news can wait, while alert-check messages still buzz.
+# Template data: .Entry.Image.{Path,Tag,HubLink}, .Entry.Metadata.ctn_names.
+notif:
+  telegram:
+    disableNotification: true
+    templateBody: |
+      ⬆️ *{{ escapeMarkdown (or (index .Entry.Metadata "ctn_names") .Entry.Image.Path) }}* {{ escapeMarkdown .Entry.Image.Tag }} is out{{ if .Entry.Image.HubLink }} · [tags]({{ .Entry.Image.HubLink }}){{ end }}

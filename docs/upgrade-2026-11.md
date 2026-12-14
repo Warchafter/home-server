@@ -182,6 +182,7 @@ and the test restore works.
 ## Wave 3 — one-way migrations (autoheal stopped)
 
 ```bash
+python3 scripts/alert-check.py --mute 120   # no Telegram alerts for the planned stops
 docker compose stop autoheal
 ```
 
@@ -219,6 +220,7 @@ docker compose start autoheal
 docker compose up -d                 # should now report everything "Running"/"Started" with no recreations
 docker compose ps --format 'table {{.Name}}\t{{.Status}}'
 python3 scripts/alert-check.py --print
+python3 scripts/alert-check.py --mute 0     # alerts back on; anything still broken is sent on the next run
 ```
 
 **Rollback for a wave 3 service:** stop it, set its old tag back in
