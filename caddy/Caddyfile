@@ -193,6 +193,15 @@
 }
 
 # ---------------------------------------------------------------------------
+# MCP admin — scoped Sonarr/Radarr/Jellyfin writes (Claude Code only)
+# Access at: http://SERVER_IP:8106/mcp — own token (MCP_ADMIN_TOKEN)
+# ---------------------------------------------------------------------------
+:8106 {
+	import security_headers
+	reverse_proxy mcp-admin:8000
+}
+
+# ---------------------------------------------------------------------------
 # Cleanuparr — download queue / seeding cleanup
 # Access at: http://SERVER_IP:8107
 # ---------------------------------------------------------------------------

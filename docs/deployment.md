@@ -147,7 +147,16 @@ hand can be read remotely first:
 | Is container DNS broken / did Tailscale take over host DNS? | `dns_check` |
 | What do Docker images/volumes occupy? | `docker_disk_usage` |
 
-After changing `mcp/*.py`: `docker compose build mcp && docker compose up -d mcp`.
+A second container, `mcp-admin` (`http://SERVER_IP:8106/mcp`, its own
+`MCP_ADMIN_TOKEN`), lets Claude Code change Sonarr/Radarr/Jellyfin settings:
+custom-format scores, quality profiles, import-list settings, series/movie
+monitoring, searches, list syncs, and Jellyfin library monitoring and scans.
+It can't delete anything, reach Docker or touch files. Every change appears
+as `CHANGE ...` in `docker logs mcp-admin` and on Telegram. Only the laptop
+gets this token; Odysseus stays on the read-only server. See
+`stacks/mcp-admin.yaml`.
+
+After changing `mcp/*.py`: `docker compose build mcp mcp-admin && docker compose up -d --no-deps mcp mcp-admin`.
 Run `python3 mcp/selftest.py` locally first; it exercises the pure helpers
 without needing the server.
 

@@ -40,7 +40,8 @@ HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 │   ├── Kavita           ─ comics/manga reader (via Caddy :8101)
 │   ├── Calibre-Web      ─ ebook server (via Caddy :8102)
 │   ├── Profilarr        ─ TRaSH profile sync (via Caddy :8103)
-│   └── MCP              ─ read-only AI tool server, bearer token (via Caddy :8105)
+│   ├── MCP              ─ read-only AI tool server, bearer token (via Caddy :8105)
+│   └── MCP admin        ─ scoped Sonarr/Radarr/Jellyfin writes, own token (via Caddy :8106)
 ```
 
 ## Quick Start
@@ -94,6 +95,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | Profilarr | `http://SERVER_IP:8103` | TRaSH profile sync for Sonarr/Radarr |
 | Bazarr | `http://SERVER_IP:8104` | Automatic subtitle management |
 | MCP | `http://SERVER_IP:8105/mcp` | Read-only AI tool server (Claude Code / Odysseus), bearer token |
+| MCP admin | `http://SERVER_IP:8106/mcp` | Scoped Sonarr/Radarr/Jellyfin settings changes, Claude Code only; no deletes; changes announced on Telegram |
 | Backrest | `https://<machine>.<tailnet>.ts.net:8443` (Tailscale Serve) | Encrypted offsite backups (restic → Backblaze B2); UI is loopback-only |
 | Cleanuparr | `http://SERVER_IP:8107` | Cleans stalled downloads, enforces seeding limits |
 | Seerr | `http://SERVER_IP:8108` | Request movies/shows (Jellyfin login) |

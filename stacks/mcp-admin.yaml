@@ -1,0 +1,69 @@
+# =============================================================================
+# Home Server MCP — ADMIN endpoint (scoped writes, Claude Code only)
+# =============================================================================
+# Same image as the read-only `mcp` service, separate container, port and
+# token. It serves only mcp/admin_tools.py:
+#   read    arr_settings, arr_library, jellyfin_libraries
+#   write   arr_set_format_score, arr_save_custom_format,
+#           arr_update_quality_profile, arr_update_import_list,
+#           arr_update_item, arr_run (search / refresh / list sync / RSS),
+#           jellyfin_libraries (real-time monitoring, scan)
+#
+# Limits, enforced in code (admin_tools.py ARR_WRITE_ALLOW):
+#   - no DELETE requests at all; no file moves (moveFiles=false); no
+#     library-wide searches
+#   - no Docker access (not on the dockerapi network), no media mount
+#   - only Sonarr, Radarr and Jellyfin; Prowlarr/qBittorrent are untouched
+# Every change is logged ("CHANGE ...", docker logs mcp-admin) and sent to
+# Telegram via the ALERT_TELEGRAM_* settings.
+#
+# Client setup (laptop only — do NOT give this token to Odysseus):
+#   claude mcp add --transport http homeserver-admin http://SERVER_IP:8106/mcp \
+#     --header "Authorization: Bearer $MCP_ADMIN_TOKEN"
+#
+# Reachable only from the LAN and Tailscale, like every other port here.
+# =============================================================================
+
+services:
+  mcp-admin:
+    build: ../mcp
+    container_name: mcp-admin
+    command: ["python", "admin_server.py"]
+    restart: unless-stopped
+    labels:
+      - "diun.enable=false"   # locally built; no registry to watch
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - MCP_ADMIN_TOKEN=${MCP_ADMIN_TOKEN:?Set MCP_ADMIN_TOKEN in .env (openssl rand -hex 32, different from MCP_AUTH_TOKEN)}
+      # Only used to refuse starting if both tokens are the same
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
+      - SONARR_API_KEY=${SONARR_API_KEY:-}
+      - RADARR_API_KEY=${RADARR_API_KEY:-}
+      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
+      # Change notices (same bot as scripts/alert-check.py); blank = log only
+      - ALERT_TELEGRAM_BOT_TOKEN=${ALERT_TELEGRAM_BOT_TOKEN:-}
+      - ALERT_TELEGRAM_CHAT_ID=${ALERT_TELEGRAM_CHAT_ID:-}
+    networks:
+      - proxy        # reach Sonarr/Radarr/Jellyfin, be reachable by Caddy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          pids: 256
+          cpus: "0.25"
+          memory: 128m
+
+networks:
+  proxy:
+    external: true

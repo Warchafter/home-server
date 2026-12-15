@@ -30,7 +30,9 @@
 # Logs and app APIs reachable through these tools include torrent names,
 # library paths and container env-derived detail, so keep the token on.
 # Keep this service read-only — bearer auth is not a reason to add
-# restart/exec/write tools.
+# restart/exec/write tools. Scoped app-settings writes live in a separate
+# container with its own token (stacks/mcp-admin.yaml) so read-only clients
+# like Odysseus never get them.
 # =============================================================================
 
 services:

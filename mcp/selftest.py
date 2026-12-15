@@ -177,5 +177,57 @@ check("auth: right token passes", asyncio.run(_probe("/mcp", [(b"Authorization",
 check("auth: /health open", asyncio.run(_probe("/health")) == (True, None))
 check("auth: lifespan passes", asyncio.run(_probe("", scope_type="lifespan")) == (True, None))
 
+# admin tools: allowlist, redaction, profile and custom-format helpers
+import admin_tools as A  # noqa: E402
+
+for m, p in [("PUT", "qualityprofile/7"), ("POST", "customformat"), ("POST", "command"), ("PUT", "series/21"), ("PUT", "importlist/3")]:
+    try:
+        A.check_arr_write("sonarr", m, p); check(f"admin allows {m} {p}", True)
+    except PermissionError:
+        check(f"admin allows {m} {p}", False)
+for app, m, p in [("sonarr", "DELETE", "series/21"), ("sonarr", "PUT", "series/21/../../system/shutdown"), ("sonarr", "POST", "system/shutdown"),
+                  ("sonarr", "PUT", "qualityprofile"), ("sonarr", "POST", "series"), ("sonarr", "PUT", "downloadclient/1"), ("prowlarr", "POST", "command")]:
+    try:
+        A.check_arr_write(app, m, p); check(f"admin refuses {app} {m} {p}", False)
+    except PermissionError:
+        check(f"admin refuses {app} {m} {p}", True)
+check("admin jellyfin allowlist", bool(A.JELLYFIN_WRITE_ALLOW.fullmatch("Library/Refresh")) and not A.JELLYFIN_WRITE_ALLOW.fullmatch("Users/x/Delete"))
+
+red = A.redact_fields([{"name": "accessToken", "value": "AT"}, {"name": "clientSecret", "value": "s", "privacy": "password"},
+                       {"name": "listStatus", "value": 1}, {"name": "apiKey", "value": ""}])
+check("admin redacts secrets", red == {"accessToken": "<redacted>", "clientSecret": "<redacted>", "listStatus": 1, "apiKey": ""}, json.dumps(red))
+
+
+def _q(i, n, on=False):
+    return {"quality": {"id": i, "name": n}, "items": [], "allowed": on}
+
+
+prof = {"cutoff": 7, "items": [_q(4, "HDTV-1080p"), {"id": 1001, "name": "WEB 1080p", "allowed": True, "items": [_q(3, "WEBDL-1080p"), _q(15, "WEBRip-1080p")]},
+                               _q(7, "Bluray-1080p", True), _q(19, "Bluray-2160p")]}
+p1 = json.loads(json.dumps(prof))
+notes = A.apply_qualities(p1, ["webrip-1080p", "Bluray-2160p"], "Bluray-2160p")
+check("admin profile: inner name allows group, cutoff moves", [i["allowed"] for i in p1["items"]] == [False, True, False, True]
+      and p1["cutoff"] == 19 and p1["items"][1]["items"][0]["allowed"], json.dumps(notes))
+for bad_args in ((["Nope"], None), (["HDTV-1080p"], None), (["HDTV-1080p"], "Bluray-1080p")):
+    try:
+        A.apply_qualities(json.loads(json.dumps(prof)), *bad_args); check(f"admin profile rejects {bad_args}", False)
+    except ValueError:
+        check(f"admin profile rejects {bad_args}", True)
+
+schema = [{"implementation": "ReleaseTitleSpecification", "presets": [], "fields": [{"name": "value", "value": None}]}]
+specs = A.build_specs(schema, [{"name": "AV1", "implementation": "ReleaseTitleSpecification", "required": True, "fields": {"value": r"\bAV1\b"}}])
+check("admin custom format from schema", specs[0]["fields"][0]["value"] == r"\bAV1\b" and specs[0]["required"] and "presets" not in specs[0]
+      and schema[0]["fields"][0]["value"] is None)
+try:
+    A.build_specs(schema, [{"implementation": "ReleaseTitleSpecification", "fields": {"regex": "x"}}]); check("admin custom format rejects bad field", False)
+except ValueError:
+    check("admin custom format rejects bad field", True)
+items = [{"id": 1, "name": "Anime"}, {"id": 2, "name": "Anime 4K"}, {"id": 3, "name": "HD-1080p"}]
+check("admin pick exact beats substring", A.pick(items, "anime", "p")["id"] == 1 and A.pick(items, "4k", "p")["id"] == 2 and A.pick(items, "3", "p")["id"] == 3)
+try:
+    A.pick(items, "an", "p"); check("admin pick refuses ambiguous", False)
+except ValueError:
+    check("admin pick refuses ambiguous", True)
+
 print(f"\n{'ALL OK' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
