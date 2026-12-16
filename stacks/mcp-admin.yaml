@@ -7,7 +7,9 @@
 #   write   arr_set_format_score, arr_save_custom_format,
 #           arr_update_quality_profile, arr_update_import_list,
 #           arr_update_item, arr_run (search / refresh / list sync / RSS),
-#           jellyfin_libraries (real-time monitoring, scan)
+#           jellyfin_libraries (real-time monitoring, scan),
+#           jellyfin_transcoding (hardware-decode codecs, 10-bit, throttling,
+#           tone mapping; device/encoder/paths stay UI-only)
 #
 # Limits, enforced in code (admin_tools.py ARR_WRITE_ALLOW):
 #   - no DELETE requests at all; no file moves (moveFiles=false); no

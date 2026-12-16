@@ -61,7 +61,7 @@ ARR_WRITE_ALLOW = {
     "POST": re.compile(r"(qualityprofile|customformat|command)"),
     "PUT": re.compile(r"(qualityprofile|customformat|importlist|series|movie)/\d+"),
 }
-JELLYFIN_WRITE_ALLOW = re.compile(r"Library/Refresh|Library/VirtualFolders/LibraryOptions")
+JELLYFIN_WRITE_ALLOW = re.compile(r"Library/Refresh|Library/VirtualFolders/LibraryOptions|System/Configuration/encoding")
 
 
 def check_arr_write(app: str, method: str, path: str) -> None:
@@ -614,3 +614,67 @@ async def jellyfin_libraries(library: str | None = None, realtime_monitor: bool 
             await _jellyfin_post("Library/Refresh")
             result["scan"] = await _done("jellyfin", "started a scan of all libraries", False)
     return result
+
+
+# Friendly name -> EncodingOptions key. Only decode/throttle/tone-map
+# switches: the device, encoder and paths stay as set in the UI.
+TRANSCODE_TOGGLES = {
+    "hevc_10bit": "EnableDecodingColorDepth10Hevc",
+    "vp9_10bit": "EnableDecodingColorDepth10Vp9",
+    "hevc_rext_10bit": "EnableDecodingColorDepth10HevcRext",
+    "hevc_rext_12bit": "EnableDecodingColorDepth12HevcRext",
+    "throttling": "EnableThrottling",
+    "tonemapping": "EnableTonemapping",
+}
+HW_DECODE_CODECS = ("h264", "hevc", "mpeg2video", "vc1", "vp8", "vp9", "av1")
+_TRANSCODE_SHOW = ("HardwareAccelerationType", "VaapiDevice", "HardwareDecodingCodecs", "EnableHardwareEncoding",
+                   "AllowHevcEncoding", "AllowAv1Encoding", "EncoderPreset", "TranscodingTempPath", "EncodingThreadCount",
+                   "ThrottleDelaySeconds", "EnableSegmentDeletion")
+
+
+def apply_transcoding(cfg: dict, toggles: dict | None, decode_on: list | None, decode_off: list | None) -> list[str]:
+    """Apply allowlisted transcoding switches to an EncodingOptions dict in place."""
+    notes = []
+    for name, on in (toggles or {}).items():
+        if name not in TRANSCODE_TOGGLES:
+            raise ValueError(f"unknown switch {name!r}; one of {sorted(TRANSCODE_TOGGLES)}")
+        key = TRANSCODE_TOGGLES[name]
+        if bool(cfg.get(key)) != bool(on):
+            notes.append(f"{name} {'on' if on else 'off'}")
+            cfg[key] = bool(on)
+    codecs = list(cfg.get("HardwareDecodingCodecs") or [])
+    for lst, on in ((decode_on, True), (decode_off, False)):
+        for c in lst or []:
+            if c not in HW_DECODE_CODECS:
+                raise ValueError(f"unknown codec {c!r}; one of {HW_DECODE_CODECS}")
+            if on and c not in codecs:
+                codecs.append(c)
+                notes.append(f"hardware decode {c} on")
+            elif not on and c in codecs:
+                codecs.remove(c)
+                notes.append(f"hardware decode {c} off")
+    cfg["HardwareDecodingCodecs"] = codecs
+    return notes
+
+
+@admin.tool()
+async def jellyfin_transcoding(switches: dict[str, bool] | None = None, hw_decode_on: list[str] | None = None,
+                               hw_decode_off: list[str] | None = None, dry_run: bool = False) -> dict:
+    """Read Jellyfin's transcoding setup, or flip hardware-decoding switches.
+
+    switches: {"hevc_10bit": true, ...}; names are hevc_10bit, vp9_10bit,
+    hevc_rext_10bit, hevc_rext_12bit, throttling, tonemapping.
+    hw_decode_on / hw_decode_off: codecs for "Enable hardware decoding for"
+    (h264, hevc, mpeg2video, vc1, vp8, vp9, av1).
+    History: on kernel 6.8 HEVC 10-bit VAAPI decode hung this Vega 11 GPU
+    and froze the host. Turn things on one at a time and watch.
+    """
+    cfg = await jellyfin_get("System/Configuration/encoding") or {}
+    notes = apply_transcoding(cfg, switches, hw_decode_on, hw_decode_off)
+    state = {k: cfg.get(k) for k in _TRANSCODE_SHOW}
+    state.update({name: cfg.get(key) for name, key in TRANSCODE_TOGGLES.items()})
+    if not notes:
+        return {"transcoding": state}
+    if not dry_run:
+        await _jellyfin_post("System/Configuration/encoding", cfg)
+    return {**(await _done("jellyfin", f"transcoding: {'; '.join(notes)}", dry_run)), "transcoding": state}

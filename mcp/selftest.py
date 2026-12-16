@@ -229,5 +229,17 @@ try:
 except ValueError:
     check("admin pick refuses ambiguous", True)
 
+enc = {"HardwareDecodingCodecs": ["h264", "hevc"], "EnableDecodingColorDepth10Hevc": False, "EnableThrottling": True, "VaapiDevice": "/dev/dri/renderD128"}
+n = A.apply_transcoding(enc, {"hevc_10bit": True, "throttling": True}, ["vp9"], ["h264"])
+check("admin transcoding switches", enc["EnableDecodingColorDepth10Hevc"] is True and enc["HardwareDecodingCodecs"] == ["hevc", "vp9"]
+      and enc["VaapiDevice"] == "/dev/dri/renderD128" and len(n) == 3, json.dumps(n))
+for bad in (({"VaapiDevice": True}, None), (None, ["x264"])):
+    try:
+        A.apply_transcoding(dict(enc), bad[0], bad[1], None); check(f"admin transcoding rejects {bad}", False)
+    except ValueError:
+        check(f"admin transcoding rejects {bad}", True)
+check("admin jellyfin allows encoding config", bool(A.JELLYFIN_WRITE_ALLOW.fullmatch("System/Configuration/encoding"))
+      and not A.JELLYFIN_WRITE_ALLOW.fullmatch("System/Configuration"))
+
 print(f"\n{'ALL OK' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)
