@@ -10,8 +10,8 @@
 #   3. Add libraries: Settings > Libraries > Add Library
 #      - Comics/Manga: path /comics
 #      - Books:        path /books
-#   4. Generate an API key: Settings > Account > API Key
-#      Add it to .env as KAVITA_API_KEY for the Homepage widget
+#   4. Homepage tile: put an admin login in .env as KAVITA_USER / KAVITA_PASS
+#      (docs/security-hardening.md §7)
 #
 # CONTENT: Place files in /srv/media/books and /srv/media/comics on the host.
 # Syncthing can sync content from other devices into these directories.
@@ -21,7 +21,7 @@
 
 services:
   kavita:
-    image: jvmilazz0/kavita:0.9.1
+    image: jvmilazz0/kavita:0.9.2
     container_name: kavita
     restart: unless-stopped
     security_opt:

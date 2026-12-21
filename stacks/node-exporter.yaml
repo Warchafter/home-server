@@ -15,7 +15,7 @@
 
 services:
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     container_name: node-exporter
     restart: unless-stopped
     security_opt:
@@ -38,7 +38,9 @@ services:
     networks:
       - monitoring
     healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://localhost:9100/metrics || exit 1"]
+      # Not /metrics: that runs every collector, and wget --spider hangs up in
+      # the middle of the answer (570 "broken pipe" log lines a minute).
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:9100/ || exit 1"]
       interval: 30s
       timeout: 5s
       start_period: 10s

@@ -34,11 +34,11 @@
 
 services:
   storyteller:
-    image: registry.gitlab.com/storyteller-platform/storyteller:web-v2.14.23
+    image: registry.gitlab.com/storyteller-platform/storyteller:web-v2.14.28
     container_name: storyteller
     restart: unless-stopped
     labels:
-      # Release tags look like web-v2.14.23 (plus commit-SHA, -cuda, -rocm,
+      # Release tags look like web-v2.14.28 (plus commit-SHA, -cuda, -rocm,
       # ... variants and web-v3.0.0-beta.N); only notify for stable web-vX.Y.Z.
       - "diun.include_tags=^web-v\\d+\\.\\d+\\.\\d+$$"  # $$ = literal $ (Compose interpolation)
     security_opt:

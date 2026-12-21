@@ -6,7 +6,7 @@
 # Notifier secrets come from env (DIUN_NOTIF_*), not this file.
 #
 # Behaviour worth knowing:
-#   * watchRepo lists the repo's tags; any tag not seen before is "new".
+#   * watchMode: all lists the repo's tags; any tag not seen before is "new".
 #     Diun does NOT check that the tag is newer than the one you run, so a
 #     backport (e.g. 10.11.12 while on 12.4) also notifies.
 #   * The first scan of a repo only records tags (firstCheckNotif: false).
@@ -32,7 +32,7 @@ watch:
   compareDigest: true
 
 defaults:
-  watchRepo: true
+  watchMode: all
   # new tags only — linuxserver rebuilds pinned tags weekly, which would
   # otherwise send "updated digest" noise
   notifyOn:
@@ -46,7 +46,7 @@ defaults:
 
 providers:
   docker:
-    # read-only socket proxy (stacks/dockerproxy.yaml: CONTAINERS=1 IMAGES=1 POST=0)
+    # read-only socket proxy (allowlist: dockerproxy/haproxy.cfg)
     endpoint: tcp://dockerproxy:2375
     watchByDefault: true
     watchStopped: false

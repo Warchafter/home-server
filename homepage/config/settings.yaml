@@ -30,8 +30,8 @@ layout:
   Smart Home:
     style: column
 
-  Sync:
-    style: column
+  # Sync:            # with the Syncthing tile in services.yaml
+  #   style: column
 
   Observability:
     style: column

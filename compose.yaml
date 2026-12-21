@@ -71,7 +71,7 @@ include:
 #             resolves names automatically on user-defined bridge networks.
 #
 # dockerapi:  internal-only network for the read-only Docker API proxy and
-#             its three clients. The proxy can inspect any container (Env
+#             its four clients. The proxy can inspect any container (Env
 #             included), so nothing else may reach it.
 #
 # scrapers:   FlareSolverr's sandbox-less Chromium renders attacker-chosen
@@ -99,7 +99,7 @@ networks:
   dockerapi:
     name: dockerapi
     driver: bridge
-    internal: true   # no egress; only dockerproxy + its clients (homepage, diun, mcp)
+    internal: true   # no egress; only dockerproxy + its clients (homepage, diun, mcp, command-center)
   scrapers:
     name: scrapers
     driver: bridge   # FlareSolverr + Prowlarr only; keeps the browser off `proxy`

@@ -10,8 +10,9 @@
 #   2. Add a root folder: Settings > Media Management > Root Folders
 #      → Path: /media/tv
 #   3. Connect the download client: Settings > Download Clients > Add
-#      → qBittorrent, Host: qbittorrent, Port: 8080
-#      → Category: tv (must match the qBittorrent category you created)
+#      → qBittorrent, Host: gluetun, Port: 8080
+#        (qBittorrent has no network of its own; it shares Gluetun's)
+#      → Category: anything; qBittorrent creates it
 #   4. Indexers are synced automatically from Prowlarr
 #   5. Add your API key to .env (SONARR_API_KEY) for the Homepage widget
 #      Find it in: Settings > General > API Key
@@ -43,6 +44,8 @@ services:
       - TZ=${TZ:-UTC}
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
+      # No anonymous usage data to Servarr (overrides Settings > General)
+      - SONARR__LOG__ANALYTICSENABLED=false
     # Pin upstream DNS instead of inheriting the host's resolv.conf. Tailscale
     # MagicDNS (100.100.100.100) has ended up in there before and every lookup
     # from inside the containers returned SERVFAIL. Set CONTAINER_DNS in .env to

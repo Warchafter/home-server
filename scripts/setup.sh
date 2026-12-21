@@ -422,12 +422,17 @@ create_media_dirs() {
         ok "Media directories created."
     fi
 
-    # Phase 3: books and comics directories
-    if [ ! -d "$media_path/books" ] || [ ! -d "$media_path/comics" ]; then
-        info "Creating reading library directories..."
-        sudo mkdir -p "$media_path"/{books,comics}
-        sudo chown -R "$(id -u):$(id -g)" "$media_path/books" "$media_path/comics"
-        ok "Reading library directories created."
+    # Library folders that came later
+    local dir
+    for dir in books comics anime storyteller; do
+        [ -d "$media_path/$dir" ] && continue
+        sudo install -d -o "$(id -u)" -g "$(id -g)" "$media_path/$dir"
+        ok "Created $media_path/$dir."
+    done
+    # Backrest's local repository: root only, so the media apps can't touch it
+    if ! sudo test -d "$media_path/.backrest-repo"; then
+        sudo install -d -m 0700 -o root -g root "$media_path/.backrest-repo"
+        ok "Created $media_path/.backrest-repo."
     fi
 
     info "Creating Syncthing data directory at $sync_path..."
@@ -480,6 +485,7 @@ generate_vaultwarden_cert() {
     ok "Vaultwarden TLS certificate generated (valid 10 years, SAN: $server_ip)."
     info "Access Vaultwarden at: https://$server_ip:8092"
     info "Your browser will show a certificate warning — accept it."
+    info "The Bitwarden apps refuse that certificate: give them the Tailscale address (docs/security-hardening.md section 4)."
 }
 
 # ---------------------------------------------------------------------------
@@ -490,7 +496,7 @@ check_hardware() {
     # Check for Intel GPU (Jellyfin hardware transcoding)
     if [ -e /dev/dri/renderD128 ]; then
         ok "Intel/AMD GPU detected at /dev/dri/renderD128."
-        info "To enable Jellyfin hardware transcoding, uncomment the 'devices' section in stacks/jellyfin.yaml"
+        info "Jellyfin already gets it (stacks/jellyfin.yaml); turn on VAAPI under Dashboard > Playback > Transcoding."
         if ! groups "$USER" | grep -q render; then
             warn "Add yourself to the 'render' group for GPU access: sudo usermod -aG render $USER"
         else

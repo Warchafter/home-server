@@ -18,9 +18,7 @@
 #   Configure these in the qBittorrent web UI (Tools > Options > Downloads):
 #   - Default save path: /media/downloads/complete
 #   - Keep incomplete torrents in: /media/downloads/incomplete
-#   Then set up categories (right-click in sidebar > New Category):
-#   - Category "movies" → save path: /media/downloads/complete/movies
-#   - Category "tv"     → save path: /media/downloads/complete/tv
+#   Sonarr and Radarr create their own categories; no folder per category.
 #
 # NETWORKING:
 #   qBittorrent uses network_mode: "service:gluetun", which means it shares
@@ -81,7 +79,7 @@ services:
         limits:
           pids: 512
           cpus: "1.00"
-          memory: 256m
+          memory: 512m   # peaked at 250-256 of 256 MB on most days
 
 volumes:
   qbittorrent_config:

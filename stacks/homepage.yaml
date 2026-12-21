@@ -13,7 +13,7 @@
 
 services:
   homepage:
-    image: ghcr.io/gethomepage/homepage:v2.7.0
+    image: ghcr.io/gethomepage/homepage:v2.10.0
     container_name: homepage
     restart: unless-stopped
     security_opt:
@@ -28,8 +28,9 @@ services:
       # Host-header allowlist (v1+ enforces it). Exact host[:port] strings,
       # comma-separated — NOT CIDR ranges. Caddy's :80 block passes the
       # browser's Host through, so list every name/IP you type in the address
-      # bar: LAN IP, Tailscale IP, MagicDNS name.
-      - HOMEPAGE_ALLOWED_HOSTS=${HOMEPAGE_ALLOWED_HOSTS:-${SERVER_IP},${TAILSCALE_IP:-127.0.0.1}}
+      # bar: LAN IP, Tailscale IP, MagicDNS name. The first two are what Uptime
+      # Kuma's Homepage and Caddy monitors send; without them both read 400.
+      - HOMEPAGE_ALLOWED_HOSTS=homepage:3000,caddy,${HOMEPAGE_ALLOWED_HOSTS:-${SERVER_IP},${TAILSCALE_IP:-127.0.0.1}}
       # Optional login gate (v2+). Covers the dashboard AND every /api route,
       # including the widget proxy that otherwise serves arr queues, torrent
       # and library data to anyone on the LAN/tailnet. HOMEPAGE_EXTERNAL_URL is
@@ -41,6 +42,8 @@ services:
       - HOMEPAGE_EXTERNAL_URL=${HOMEPAGE_EXTERNAL_URL:-}
       # Passed to config files as {{HOMEPAGE_VAR_SERVER_IP}}
       - HOMEPAGE_VAR_SERVER_IP=${SERVER_IP:-localhost}
+      # The address the Bitwarden clients use; the LAN one until that's set
+      - HOMEPAGE_VAR_VAULTWARDEN_URL=${VAULTWARDEN_DOMAIN:-https://${SERVER_IP:-localhost}:8092}
       # AdGuard credentials for widget (set after completing AdGuard wizard)
       - HOMEPAGE_VAR_ADGUARD_USER=${ADGUARD_USER:-}
       - HOMEPAGE_VAR_ADGUARD_PASS=${ADGUARD_PASS:-}
@@ -49,6 +52,7 @@ services:
       - HOMEPAGE_VAR_SONARR_API_KEY=${SONARR_API_KEY:-}
       - HOMEPAGE_VAR_RADARR_API_KEY=${RADARR_API_KEY:-}
       - HOMEPAGE_VAR_PROWLARR_API_KEY=${PROWLARR_API_KEY:-}
+      - HOMEPAGE_VAR_BAZARR_API_KEY=${BAZARR_API_KEY:-}
       - HOMEPAGE_VAR_QBITTORRENT_USER=${QBITTORRENT_USER:-admin}
       - HOMEPAGE_VAR_QBITTORRENT_PASS=${QBITTORRENT_PASS:-}
       - HOMEPAGE_VAR_HOMEASSISTANT_API_KEY=${HOMEASSISTANT_API_KEY:-}

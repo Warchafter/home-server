@@ -19,7 +19,7 @@
 
 services:
   prowlarr:
-    image: linuxserver/prowlarr:2.7.0
+    image: linuxserver/prowlarr:3.1.0
     container_name: prowlarr
     restart: unless-stopped
     security_opt:
@@ -36,6 +36,8 @@ services:
       - TZ=${TZ:-UTC}
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
+      # No anonymous usage data to Servarr (overrides Settings > General)
+      - PROWLARR__LOG__ANALYTICSENABLED=false
     # Pin upstream DNS instead of inheriting the host's resolv.conf. Tailscale
     # MagicDNS (100.100.100.100) has ended up in there before and every lookup
     # from inside the containers returned SERVFAIL. Set CONTAINER_DNS in .env to

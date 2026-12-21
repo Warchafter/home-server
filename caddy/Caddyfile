@@ -297,7 +297,9 @@
 # }
 #
 # qbit.home.{env.DOMAIN} {
-#     reverse_proxy qbittorrent:8080
+#     reverse_proxy gluetun:8080 {
+#         header_up Host {http.reverse_proxy.upstream.hostport}
+#     }
 # }
 #
 # ha.home.{env.DOMAIN} {

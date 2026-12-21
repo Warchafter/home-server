@@ -18,7 +18,7 @@
 #   docker run --rm -v vaultwarden_backup:/b alpine ls -l /b      # pick a file
 #   docker run --rm -it -v vaultwarden_data:/bitwarden/data \
 #     -v vaultwarden_backup:/bitwarden/restore \
-#     ttionya/vaultwarden-backup:1.27.2 restore --zip-file backup.<date>.zip
+#     ttionya/vaultwarden-backup:1.27.4 restore --zip-file backup.<date>.zip
 #   docker compose up -d vaultwarden vaultwarden-backup
 # It prompts for the zip password (VAULTWARDEN_BACKUP_ZIP_PASSWORD). Zips made
 # before 2026-11 used the image's public default password "WHEREISMYPASSWORD?".
@@ -34,7 +34,7 @@
 
 services:
   vaultwarden-backup:
-    image: ttionya/vaultwarden-backup:1.27.2
+    image: ttionya/vaultwarden-backup:1.27.4
     container_name: vaultwarden-backup
     restart: unless-stopped
     security_opt:
@@ -82,7 +82,7 @@ services:
       resources:
         limits:
           pids: 512
-          cpus: "0.25"
+          cpus: "0.50"
           memory: 128m
 
 volumes:

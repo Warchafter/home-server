@@ -56,7 +56,7 @@ services:
       resources:
         limits:
           pids: 64
-          cpus: "0.10"
+          cpus: "0.25"   # 0.10 was throttled 62-75% of the time
           memory: 32m
 
   autoheal-proxy:
@@ -89,7 +89,7 @@ services:
       resources:
         limits:
           pids: 128
-          cpus: "0.10"
+          cpus: "0.25"   # 0.10 was throttled 62-75% of the time
           memory: 64m
 
 volumes:

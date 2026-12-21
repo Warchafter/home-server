@@ -18,7 +18,8 @@
 # hardlink checks see the same files; deletions go through qBittorrent's API.
 #
 # FIRST RUN: the setup wizard (account + optional TOTP) is open until done —
-# complete it right after `docker compose up -d cleanuparr`. Leave
+# complete it right after `docker compose up -d cleanuparr`. Everything else
+# (apps, rules, Telegram, dry run first) is done by scripts/setup-apps.py. Leave
 # "Disable Auth for Local Addresses" OFF: its local ranges include
 # 172.16.0.0/12, so every request via Caddy would skip auth.
 #
@@ -31,7 +32,7 @@
 
 services:
   cleanuparr:
-    image: ghcr.io/cleanuparr/cleanuparr:2.10.12
+    image: ghcr.io/cleanuparr/cleanuparr:2.11.3
     container_name: cleanuparr
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"

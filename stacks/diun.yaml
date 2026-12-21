@@ -18,7 +18,7 @@
 
 services:
   diun:
-    image: crazymax/diun:4.33.1
+    image: crazymax/diun:4.34.0
     container_name: diun
     hostname: diun             # shown as the sender in notifications
     command: serve

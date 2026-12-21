@@ -8,11 +8,12 @@
 # SETUP:
 #   1. First run: open http://SERVER_IP:3000 to complete the setup wizard
 #      - Set an admin username and password
-#      - Choose upstream DNS (recommend: 1.1.1.1 or 8.8.8.8)
+#      - Choose an encrypted upstream DNS (docs/security-hardening.md §5)
 #   2. After setup, the web UI is available at http://SERVER_IP:8091 (via Caddy)
 #   3. Point your router's DHCP DNS setting to SERVER_IP so all devices use it
-#   4. IMPORTANT: Also set a secondary DNS (e.g., 1.1.1.1) on your router
-#      as a fallback in case AdGuard goes down
+#   4. IMPORTANT: Also set the router itself (192.168.0.1) as secondary DNS,
+#      as a fallback in case AdGuard goes down. Not 1.1.1.1: Chrome then
+#      switches to Cloudflare's encrypted DNS and skips AdGuard
 #
 # PORT 53 CONFLICT:
 #   On Ubuntu, systemd-resolved listens on port 53 by default.
@@ -22,7 +23,7 @@
 
 services:
   adguard:
-    image: adguard/adguardhome:v0.107.80
+    image: adguard/adguardhome:v1.0.3
     container_name: adguard
     restart: unless-stopped
     security_opt:

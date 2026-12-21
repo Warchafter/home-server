@@ -1,10 +1,10 @@
 # =============================================================================
 # Backrest - Encrypted Backups (restic + web UI)
 # =============================================================================
-# Everything that is NOT re-downloadable lives on one NVMe today: every app's
-# config/database (Docker volumes), Vaultwarden and its daily dumps, the .env,
-# Syncthing data, and the book/comic library. Backrest runs restic on a
-# schedule and ships encrypted snapshots offsite (Backblaze B2).
+# Everything that is NOT re-downloadable: every app's config/database (Docker
+# volumes), Vaultwarden and its daily dumps, the .env, Syncthing data and the
+# book library. Backrest runs restic every night and keeps two encrypted
+# copies: offsite (Backblaze B2) and on the media drive.
 #
 # PRIVACY: restic encrypts client-side (AES-256) before upload — B2 only ever
 # stores ciphertext. Lose the repository password and the backups are
