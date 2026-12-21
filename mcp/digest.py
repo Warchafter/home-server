@@ -165,11 +165,13 @@ async def health_summary(window: str = "7d") -> str:
             t = val(r)
             lines.append(f"  {label:<40}{t:>6.1f}C{'  <--' if t >= 75 else ''}")
 
-    # Network drops on physical NICs
+    # Network drops on physical NICs. From cAdvisor: node-exporter runs on a
+    # bridge network, so its node_network_* only covers its own container.
     drops = await prom_safe(
-        'rate(node_network_receive_drop_total{device!~"lo|veth.*|docker.*|br.*|tailscale.*"}[5m])', notes
+        'rate(container_network_receive_packets_dropped_total{id="/",interface=~"(en|eth|wl).*"}[5m])', notes
     )
-    dropped = [f"  {r['metric'].get('device', '?'):<12}{val(r):.2f} drops/s  <--" for r in drops if val(r) > 0]
+    # A few a minute are normal: broadcasts for protocols the host doesn't speak
+    dropped = [f"  {r['metric'].get('interface', '?'):<12}{val(r):.2f} drops/s{'  <--' if val(r) >= 1 else ''}" for r in drops if val(r) > 0]
     lines.append("\n=== NETWORK ===")
     lines.extend(dropped or ["  no receive drops on physical NICs"])
 

@@ -3,17 +3,27 @@
 # =============================================================================
 # Same image as the read-only `mcp` service, separate container, port and
 # token. It serves only mcp/admin_tools.py:
-#   read    arr_settings, arr_library, jellyfin_libraries
+#   read    arr_settings, arr_library, jellyfin_libraries,
+#           arr_files (languages and quality of what's on disk),
+#           arr_releases (what the indexers offer and why it's refused)
 #   write   arr_set_format_score, arr_save_custom_format,
 #           arr_update_quality_profile, arr_update_import_list,
 #           arr_update_item, arr_run (search / refresh / list sync / RSS),
+#           arr_drop_download (forget a queued download; the torrent and its
+#           files stay in qBittorrent),
+#           arr_import_settings (free-space floor, subtitle import, delay),
 #           jellyfin_libraries (real-time monitoring, scan),
 #           jellyfin_transcoding (hardware-decode codecs, 10-bit, throttling,
-#           tone mapping; device/encoder/paths stay UI-only)
+#           tone mapping; device/encoder/paths stay UI-only),
+#           jellyfin_playback (a user's remux/transcoding permissions)
 #
-# Limits, enforced in code (admin_tools.py ARR_WRITE_ALLOW):
-#   - no DELETE requests at all; no file moves (moveFiles=false); no
-#     library-wide searches
+# Limits, enforced in code (admin_tools.py, top) and tested by selftest.py:
+#   - deletes no files, torrents, series or movies. The one DELETE request is
+#     a queue entry, refused without removeFromClient=false, and blocklisting
+#     a finished download is refused because Sonarr/Radarr may then delete it
+#   - no file moves (moveFiles=false); no library-wide searches
+#   - settings objects are re-read first and refused if anything but the
+#     tool's own switches would change (no import scripts, no admin rights)
 #   - no Docker access (not on the dockerapi network), no media mount
 #   - only Sonarr, Radarr and Jellyfin; Prowlarr/qBittorrent are untouched
 # Every change is logged ("CHANGE ...", docker logs mcp-admin) and sent to

@@ -85,13 +85,28 @@ async def service_details(service: str) -> dict:
     }
 
 
+# Apps log whole links and headers: Sonarr writes Prowlarr's download links
+# with the API key in them, and everything returned here goes to an AI client.
+_SECRET = re.compile(
+    r"((?:api[_-]?key|passkey|token|password|passwd|secret|private[_-]?key)(?:=|%3D))[^&\s\"'<>]+"  # ?apikey=…
+    r"|(/bot\d+:|/api/webhooks/\d+/)[\w-]+"                                                      # Telegram and Discord links
+    r"|((?:password|passwd|private[_-]?key)[\"']?\s*:\s*[\"']?)[^\s\"',}]+"                       # "password": "short"
+    r"|(temporary password[^:\n]*:\s*)\S+"                                                       # qBittorrent's first start
+    r"|((?:api[_-]?key|token|password|secret)[\"']?\s*[:=]\s*[\"']?|(?:bearer|basic)\s+)[\w+/=.~-]{16,}"  # X-Api-Key: …, "token": "…"
+    r"|(://[^/\s:@]+:)[^/\s:@]+(?=@)", re.I)                                                   # user:password@host
+
+
+def redact(text: str) -> str:
+    return _SECRET.sub(lambda m: next(g for g in m.groups() if g) + "<redacted>", text)
+
+
 async def _fetch_logs(service: str, lines: int, since: str) -> str:
     params = {"stdout": "true", "stderr": "true", "tail": str(lines), "timestamps": "true"}
     secs = parse_duration(since)
     if secs:
         params["since"] = str(int(time.time() - secs))
     body = await docker_get(f"/containers/{container_ref(service)}/logs", params=params, raw=True, timeout=30)
-    return demux_logs(body)
+    return redact(demux_logs(body))
 
 
 @mcp.tool()

@@ -43,6 +43,17 @@ async def _try(coro, default=None):
 # Sonarr / Radarr / Prowlarr / Bazarr
 # ---------------------------------------------------------------------------
 
+def _by_download(records: list[dict]) -> list[dict]:
+    """One queue record per download. A season pack has one per episode, and
+    a 13-episode pack used to push everything else off the list. A release
+    waiting out the delay profile has no downloadId yet."""
+    out: dict[str, dict] = {}
+    for r in records:
+        first = out.setdefault(r.get("downloadId") or f"waiting: {r.get('title')}", {**r, "episodes": 0})
+        first["episodes"] += 1
+    return list(out.values())
+
+
 def _queue_record(app: str, r: dict) -> dict:
     title = r.get("title")
     parent = (r.get("series") or {}).get("title") if app == "sonarr" else (r.get("movie") or {}).get("title")
@@ -50,6 +61,7 @@ def _queue_record(app: str, r: dict) -> dict:
     return {
         "title": title,
         "for": parent,
+        **({"episodes": r["episodes"]} if r.get("episodes", 1) > 1 else {}),
         "status": r.get("status"),
         "tracked": f"{r.get('trackedDownloadStatus')}/{r.get('trackedDownloadState')}",
         "size": human_bytes(r.get("size") or 0),
@@ -67,13 +79,13 @@ async def arr_overview(app: str) -> dict:
         status, health, queue, disk, roots, missing, items = await asyncio.gather(
             _try(arr_get(app, "system/status")),
             _try(arr_get(app, "health"), []),
-            _try(arr_get(app, "queue", {"page": 1, "pageSize": 100, unknown: "true", include: "true"}), {}),
+            _try(arr_get(app, "queue", {"page": 1, "pageSize": 1000, unknown: "true", include: "true"}), {}),
             _try(arr_get(app, "diskspace"), []),
             _try(arr_get(app, "rootfolder"), []),
             _try(arr_get(app, "wanted/missing", {"pageSize": 1, "monitored": "true"}), {}),
             _try(arr_get(app, items_path), []),
         )
-        records = queue.get("records", []) if isinstance(queue, dict) else []
+        records = _by_download(queue.get("records", []) if isinstance(queue, dict) else [])
         attention = [r for r in records if r.get("trackedDownloadStatus") in ("warning", "error") or r.get("status") in ("warning", "failed")]
         return {
             "app": app,
@@ -81,7 +93,7 @@ async def arr_overview(app: str) -> dict:
             "health": [{"type": h.get("type"), "message": h.get("message")} for h in health] if isinstance(health, list) else health,
             "library": {"items": len(items), "monitored": sum(1 for i in items if i.get("monitored"))} if isinstance(items, list) else items,
             "wanted_missing": missing.get("totalRecords") if isinstance(missing, dict) else missing,
-            "queue": {"total": queue.get("totalRecords") if isinstance(queue, dict) else None, "needs_attention": len(attention), "items": [_queue_record(app, r) for r in records[:25]]},
+            "queue": {"total": len(records) if isinstance(queue, dict) and "records" in queue else None, "needs_attention": len(attention), "items": [_queue_record(app, r) for r in records[:25]]},
             "root_folders": [{"path": r.get("path"), "accessible": r.get("accessible"), "free": human_bytes(r.get("freeSpace") or 0), "unmapped_folders": len(r.get("unmappedFolders") or [])} for r in roots] if isinstance(roots, list) else roots,
             "disk": [{"path": d.get("path"), "free": human_bytes(d.get("freeSpace") or 0), "total": human_bytes(d.get("totalSpace") or 0)} for d in disk] if isinstance(disk, list) else disk,
         }

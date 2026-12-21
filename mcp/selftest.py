@@ -144,6 +144,36 @@ check("torrent shaping", t["progress"] == 100 and t["ratio"] == 1.23 and t["eta_
 t = apps._torrent({"name": "n", "tracker": "https://tracker.example.org:443/a1b2c3passkey/announce"})
 check("torrent tracker hides passkey", t["tracker"] == "tracker.example.org", json.dumps(t))
 
+import docker_tools
+key = "0123456789abcdef0123456789abcdef"
+for text in (f"http://prowlarr:9696/2/download?apikey={key}&link=abc&file=x", f'{{"apiKey": "{key}", "a": 1}}', f"X-Api-Key: {key}", f"X-Emby-Token={key}",
+             f"Authorization: Bearer {key}", f'MediaBrowser Token="{key}", Client="x"', f"https://api.telegram.org/bot12345:{key}/sendMessage", f"smtp://me:{key}@mail:25"):
+    out = docker_tools.redact(text)
+    check(f"log redaction: {text.split(key)[0][-28:]}…", key not in out and out == text.replace(key, "<redacted>"), out)
+for text, hidden in (('{"password":"hunter2"}', "hunter2"), ("password: hunter2", "hunter2"), ("url=http%3A%2F%2Fx%3Fapikey%3Dabc123def", "abc123def"),
+                     ("Authorization: Basic YWRtaW46aHVudGVyMjIyMg==", "YWRtaW46"), ("WIREGUARD_PRIVATE_KEY=abc/def+x=", "abc/def"), ("https://discord.com/api/webhooks/123/AbC-d_e", "AbC-d_e"),
+                     ("A temporary password is provided for this session: Xk3pQ9", "Xk3pQ9")):
+    check(f"log redaction: {text[:28]}…", hidden not in docker_tools.redact(text), docker_tools.redact(text))
+for text in ("Unexpected token: } in JSON", "Token expired, signing in again", "wrong password for user admin", "GET http://sonarr:8989/api/v3/queue?page=1", "hash=abcdef0123456789abcdef"):
+    check(f"log redaction leaves alone: {text[:30]}", docker_tools.redact(text) == text, docker_tools.redact(text))
+
+packs = apps._by_download([{"id": 1, "downloadId": "A", "title": "Pack"}, {"id": 2, "downloadId": "A", "title": "Pack"}, {"id": 3, "title": "Waiting"},
+                           {"id": 4, "title": "Waiting pack"}, {"id": 5, "title": "Waiting pack"}])
+check("queue: a season pack is one download", [(r["title"], r["episodes"]) for r in packs] == [("Pack", 2), ("Waiting", 1), ("Waiting pack", 2)], json.dumps(packs))
+check("queue record shows a pack's size", apps._queue_record("sonarr", packs[0])["episodes"] == 2 and "episodes" not in apps._queue_record("sonarr", packs[1]))
+
+
+
+async def _broken_queue(app, path, params=None, timeout=None):
+    if path == "queue":
+        raise RuntimeError("HTTP 500")
+    return {"series": [], "wanted/missing": {"totalRecords": 3}}.get(path, [])
+
+real_arr_get, apps.arr_get = apps.arr_get, _broken_queue
+q = asyncio.run(apps.arr_overview("sonarr"))["queue"]
+apps.arr_get = real_arr_get
+check("queue: an app that doesn't answer isn't an empty queue", q["total"] is None, json.dumps(q))
+
 # container name validation: no path/query injection into the Docker API
 for bad in ["gluetun/json#", "backrest/archive?path=/config", "../x", "", "a b", ".hidden", "x" * 200]:
     try:
@@ -240,6 +270,179 @@ for bad in (({"VaapiDevice": True}, None), (None, ["x264"])):
         check(f"admin transcoding rejects {bad}", True)
 check("admin jellyfin allows encoding config", bool(A.JELLYFIN_WRITE_ALLOW.fullmatch("System/Configuration/encoding"))
       and not A.JELLYFIN_WRITE_ALLOW.fullmatch("System/Configuration"))
+
+
+# admin: queue, import settings and playback writes, against fake apps
+class FakeHTTP:
+    calls: list = []
+
+    def __init__(self, *a, **k): ...
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): ...
+
+    async def request(self, method, url, json=None, params=None):
+        FakeHTTP.calls.append((method, url, json, params))
+        return types.SimpleNamespace(status_code=200, content=b"", text="")
+
+    async def post(self, url, json=None):
+        return await self.request("POST", url, json)
+
+
+def refused(name, fn, *exc):
+    try:
+        asyncio.run(fn) if asyncio.iscoroutine(fn) else fn()
+        check(name, False, "went through")
+    except (exc or (PermissionError,)):
+        check(name, True)
+
+
+MM = {"id": 1, "minimumFreeSpaceWhenImporting": 100, "importExtraFiles": False, "extraFileExtensions": "srt", "useScriptImport": False,
+      "scriptImportPath": "", "recycleBin": ""}
+DELAYS = [{"id": 2, "torrentDelay": 5, "tags": [7]}, {"id": 1, "enableTorrent": True, "torrentDelay": 0, "bypassIfHighestQuality": True, "tags": []}]
+def _row(id, dl, title, show, status="downloading", size=9, left=9, added="2026-12-21T00:00:00Z", monitored=True):
+    return {"id": id, "title": title, "status": status, "size": size, "sizeleft": left, **({"downloadId": dl} if dl else {}),
+            **({"added": added} if added else {}), **({"series": {"title": show, "monitored": monitored}} if show else {})}
+
+
+QUEUE = [_row(11, "FFS", "Fate.S01.VOSTFR-KAF", "Fate"), _row(12, "FFS", "Fate.S01.VOSTFR-KAF", "Fate"),
+         _row(13, "BCS", "Better.Call.Saul.S03E08", "Better Call Saul", "warning"),
+         _row(14, "META", "Kick-Ass", "Kick-Ass", "queued", 0, 0),
+         _row(15, "PB1", "Peaky.Blinders.S02E01", "Peaky Blinders", "completed", 9, 0),
+         _row(16, "PB2", "Peaky.Blinders.S02E02", "Peaky Blinders", "warning", 9, 0),
+         _row(17, "MIB", "Men.in.Black.1997", None, "completed", 9, 0),
+         _row(18, "HAND", "Added.by.hand.S01E01", "Heat", added=None),
+         _row(19, None, "Waiting.S01.Pack", "Heat", "delay"), _row(20, None, "Waiting.S01.Pack", "Heat", "delay"),
+         _row(21, "UNM", "Unmonitored.S01E01", "Heat", monitored=False)]
+LISTED: list = []          # what the queue still shows after a removal
+EPISODES = [{"id": 101, "seasonNumber": 1, "episodeNumber": 1, "hasFile": True, "airDateUtc": "2026-01-01T00:00:00Z"},
+            {"id": 102, "seasonNumber": 1, "episodeNumber": 2, "hasFile": False, "airDateUtc": "2026-01-08T00:00:00Z"},
+            {"id": 103, "seasonNumber": 1, "episodeNumber": 3, "hasFile": False, "airDateUtc": "2999-01-01T00:00:00Z"}]
+RELEASES = [{"title": "Fate S01 VOSTFR", "rejections": ["Custom Formats French release, x265 have score -10000 below Series' profile minimum 0"], "seeders": 90,
+             "downloadUrl": "http://prowlarr:9696/1/download?apikey=SECRET", "guid": "SECRET", "customFormatScore": -10000},
+            {"title": "Fate S01 VOSTFR 2", "rejections": ["Custom Formats French release have score -10000 below Series' profile minimum 0"], "customFormatScore": -10000},
+            {"title": "Fate S01 English", "rejections": [], "seeders": 3, "customFormatScore": 0}]
+asked: list = []
+AUTO_SEARCH = True
+
+
+def dropped() -> dict:
+    """The one queue removal among the calls so far, as its query parameters; the rest must be the refresh."""
+    calls, FakeHTTP.calls = FakeHTTP.calls, []
+    rest = [c for c in calls if c[0] != "DELETE"]
+    check("admin drop: refreshes the queue afterwards", [c[2] for c in rest] == [{"name": "RefreshMonitoredDownloads"}], str(rest))
+    (_, url, _, sent), = [c for c in calls if c[0] == "DELETE"]
+    return {"id": url.rsplit("/", 1)[1], **sent}
+
+
+async def fake_arr_get(app, path, params=None, timeout=None):
+    asked.append((path, params))
+    if path == "queue" and any(c[0] == "DELETE" for c in FakeHTTP.calls):
+        return {"records": LISTED}
+    return json.loads(json.dumps({"config/mediamanagement": MM, "config/mediamanagement/1": MM, "delayprofile": DELAYS, "delayprofile/1": DELAYS[1], "config/downloadclient": {"autoRedownloadFailed": AUTO_SEARCH},
+                                  "queue": {"records": QUEUE}, "series": [{"id": 34, "title": "Fate", "seriesType": "anime"}, {"id": 28, "title": "Better Call Saul", "seriesType": "standard"}],
+                                  "episode": EPISODES, "release": RELEASES}[path]))
+
+
+USERS = [{"Name": "kid", "Id": "a" * 32, "Policy": {"IsAdministrator": False, "EnablePlaybackRemuxing": True}},
+         {"Name": "owner", "Id": "b" * 32, "Policy": {"IsAdministrator": True, "EnablePlaybackRemuxing": False, "EnableVideoPlaybackTranscoding": True}}]
+ENCODING = {"EncoderAppPath": "/usr/lib/ffmpeg", "EnableThrottling": False, "HardwareDecodingCodecs": ["h264"]}
+FOLDERS = [{"Name": "Anime", "ItemId": "lib1", "LibraryOptions": {"EnableRealtimeMonitor": False, "PathInfos": [{"Path": "/media/anime"}]}}]
+
+
+async def fake_jellyfin_get(path, params=None):
+    return json.loads(json.dumps({"Users": USERS, "System/Configuration/encoding": ENCODING, "Library/VirtualFolders": FOLDERS,
+                                  **{f"Users/{u['Id']}": u for u in USERS}}[path]))
+
+A.httpx.AsyncClient, A.arr_get, A.jellyfin_get, A.JELLYFIN_API_KEY = FakeHTTP, fake_arr_get, fake_jellyfin_get, "k"
+A.ARR["sonarr"]["key"], A.SETTLE_SECONDS = "k", 0
+
+ok = {"removeFromClient": "false"}
+A.check_arr_write("sonarr", "DELETE", "queue/5", ok)
+for params in (None, {}, {"removeFromClient": "true"}, {"removeFromClient": False}):
+    refused(f"admin queue removal needs removeFromClient=false, not {params}", lambda: A.check_arr_write("sonarr", "DELETE", "queue/5", params))
+for path in ("queue/bulk", "queue", "series/5", "episodefile/5", "queue/5/../../series/5", "customformat/5"):
+    refused(f"admin refuses DELETE {path}", lambda: A.check_arr_write("sonarr", "DELETE", path, ok))
+refused("admin refuses config/host", lambda: A.check_arr_write("sonarr", "PUT", "config/host/1"))
+refused("admin refuses other Jellyfin user calls", A._jellyfin_post("Users/" + "a" * 32 + "/Password", {}))
+refused("admin settings: a script path can't ride along", A._arr_write("sonarr", "PUT", "config/mediamanagement/1", {**MM, "importExtraFiles": True, "useScriptImport": True, "scriptImportPath": "/x"}))
+refused("admin settings: dropping a key counts as a change", A._arr_write("sonarr", "PUT", "delayprofile/1", {"id": 1, "torrentDelay": 120}))
+policy = "Users/" + "a" * 32 + "/Policy"
+refused("admin refuses making a Jellyfin user admin", A._jellyfin_post(policy, {"IsAdministrator": True, "EnablePlaybackRemuxing": True}))
+refused("admin refuses a policy with keys missing", A._jellyfin_post(policy, {"EnablePlaybackRemuxing": False}))
+refused("admin refuses another ffmpeg path", A._jellyfin_post("System/Configuration/encoding", {**ENCODING, "EncoderAppPath": "/tmp/x"}))
+refused("admin refuses other library options", A._jellyfin_post("Library/VirtualFolders/LibraryOptions", {"Id": "lib1", "LibraryOptions": {"EnableRealtimeMonitor": True, "PathInfos": []}}))
+check("admin: nothing was sent by a refused write", FakeHTTP.calls == [], str(FakeHTTP.calls))
+
+r = asyncio.run(A.arr_drop_download("sonarr", "fate", dry_run=True))
+check("admin drop: dry run sends nothing", FakeHTTP.calls == [] and "would_change" in r, json.dumps(r))
+r = asyncio.run(A.arr_drop_download("sonarr", "fate"))
+check("admin drop: one call for a whole pack, torrent kept, blocked, searches again", "searching for another" in r["changed"] and "warning" not in r
+      and dropped() == {"id": "11", "removeFromClient": "false", "changeCategory": "false", "blocklist": "true", "skipRedownload": "false"}, json.dumps(r))
+asyncio.run(A.arr_drop_download("sonarr", "Better.Call.Saul.S03E08", block=False))
+check("admin drop: a duplicate is only forgotten", dropped() == {"id": "13", "removeFromClient": "false", "changeCategory": "false", "blocklist": "false", "skipRedownload": "true"})
+asyncio.run(A.arr_drop_download("sonarr", "Kick-Ass"))
+check("admin drop: a torrent stuck on metadata isn't finished", dropped()["blocklist"] == "true")
+r = asyncio.run(A.arr_drop_download("sonarr", "Waiting.S01.Pack"))
+check("admin drop: a pack waiting out the delay is one download", dropped()["id"] == "19" and "searching" not in r["changed"], json.dumps(r))
+r = asyncio.run(A.arr_drop_download("sonarr", "Unmonitored"))
+check("admin drop: no search is claimed for an unmonitored show", dropped()["blocklist"] == "true" and "searching" not in r["changed"], json.dumps(r))
+AUTO_SEARCH = False
+r = asyncio.run(A.arr_drop_download("sonarr", "Better.Call.Saul"))
+check("admin drop: no search is claimed when the app won't do one", dropped()["skipRedownload"] == "false" and "searching" not in r["changed"], json.dumps(r))
+AUTO_SEARCH, LISTED = True, [QUEUE[2]]
+r = asyncio.run(A.arr_drop_download("sonarr", "Better.Call.Saul"))
+check("admin drop: says so when the app still lists it", dropped()["id"] == "13" and "still lists it" in r.get("warning", ""), json.dumps(r))
+LISTED = []
+refused("admin drop: can't blocklist what the app never grabbed", A.arr_drop_download("sonarr", "Added.by.hand"), ValueError)
+for title in ("Peaky.Blinders.S02E01", "Peaky.Blinders.S02E02"):
+    refused(f"admin drop: won't blocklist a finished download ({title})", A.arr_drop_download("sonarr", title), ValueError)
+asyncio.run(A.arr_drop_download("sonarr", "Peaky.Blinders.S02E01", block=False))
+check("admin drop: a finished duplicate goes with block=False", dropped()["blocklist"] == "false")
+refused("admin drop: a title that left the library", A.arr_drop_download("sonarr", "Men.in.Black.1997", block=False), ValueError)
+check("admin drop: refusals sent nothing", FakeHTTP.calls == [], str(FakeHTTP.calls))
+refused("admin drop: no match", A.arr_drop_download("sonarr", "Matrix"), ValueError)
+refused("admin drop: ambiguous", A.arr_drop_download("sonarr", "S0"), ValueError)
+
+r = asyncio.run(A.arr_run("sonarr", "search", "fate", season=1, dry_run=True))
+check("admin run: dry run starts nothing", FakeHTTP.calls == [] and "S1" in r.get("would_change", ""), json.dumps(r))
+r = asyncio.run(A.arr_import_settings("sonarr"))
+check("admin import settings: reading changes nothing", r["settings"]["torrent_delay_min"] == 0 and FakeHTTP.calls == [], json.dumps(r))
+asyncio.run(A.arr_import_settings("sonarr", min_free_space_mb=20000, extra_extensions="srt,ass", torrent_delay_min=120, delay_skips_best_quality=False))
+puts = {url.split("/api/v3/")[1]: body for _, url, body, _ in FakeHTTP.calls}
+check("admin import settings: two writes, only the asked keys", puts == {"config/mediamanagement/1": {**MM, "minimumFreeSpaceWhenImporting": 20000, "extraFileExtensions": "srt,ass"},
+      "delayprofile/1": {**DELAYS[1], "torrentDelay": 120, "bypassIfHighestQuality": False}}, json.dumps(puts))
+FakeHTTP.calls.clear()
+for bad in ({"extra_extensions": "srt,exe"}, {"extra_extensions": ""}, {"min_free_space_mb": 1}, {"torrent_delay_min": 99999}):
+    refused(f"admin import settings rejects {bad}", A.arr_import_settings("sonarr", **bad), ValueError)
+
+r = asyncio.run(A.arr_releases("sonarr", "fate", season=1))
+check("admin releases: anime looks up the first aired missing episode", asked[-1] == ("release", {"episodeId": 102}) and r["searched"] == "Fate S01E02", str(asked[-1]))
+check("admin releases: acceptable first, reasons grouped, no links", r["would_accept"] == 1 and r["releases"][0]["title"] == "Fate S01 English"
+      and list(r["why_refused"].values()) == [2] and "SECRET" not in json.dumps(r), json.dumps(r))
+asyncio.run(A.arr_releases("sonarr", "28", season=3))
+check("admin releases: other shows search the season", asked[-1] == ("release", {"seriesId": 28, "seasonNumber": 3}), str(asked[-1]))
+refused("admin releases: Sonarr needs a season", A.arr_releases("sonarr", "fate"), ValueError)
+
+f = {"seasonNumber": 1, "size": 5e8, "releaseGroup": "KAF", "quality": {"quality": {"name": "Bluray-1080p"}}, "customFormats": [{"name": "French release"}],
+     "customFormatScore": -10000, "mediaInfo": {"videoCodec": "x265", "videoBitDepth": 10, "audioLanguages": "jpn/fre", "subtitles": "fre"}}
+rows = A.file_rows([{**f, "relativePath": f"Season 1/Show - S01E{n:02} - Title.mkv"} for n in (2, 1, 3)] + [{**f, "relativePath": "Season 1/Show - S01E04.mkv", "mediaInfo": {"audioLanguages": "jpn", "subtitles": "eng"}}])
+check("admin files: same tracks share a row", len(rows) == 2 and rows[0]["files"] == 3 and rows[0]["covers"] == "S01E01 … S01E03" and rows[0]["subtitles"] == "fre"
+      and rows[1]["covers"] == "S01E04", json.dumps(rows))
+
+r = asyncio.run(A.jellyfin_playback())
+check("admin playback: reading lists users", [u["remux"] for u in r["users"]] == [True, False] and FakeHTTP.calls == [], json.dumps(r))
+asyncio.run(A.jellyfin_playback("owner", remux=True))
+_, url, body, _ = FakeHTTP.calls.pop()
+check("admin playback: one key changes, admin rights stay", url.endswith("/Users/" + "b" * 32 + "/Policy")
+      and body == {"IsAdministrator": True, "EnablePlaybackRemuxing": True, "EnableVideoPlaybackTranscoding": True}, json.dumps(body))
+asyncio.run(A.jellyfin_transcoding(switches={"throttling": True}, hw_decode_on=["hevc"]))
+_, _, body, _ = FakeHTTP.calls.pop()
+check("admin transcoding still goes through the guard", body == {**ENCODING, "EnableThrottling": True, "HardwareDecodingCodecs": ["h264", "hevc"]}, json.dumps(body))
+asyncio.run(A.jellyfin_libraries("Anime", realtime_monitor=True))
+_, _, body, _ = FakeHTTP.calls.pop()
+check("admin library switch still goes through the guard", body["LibraryOptions"] == {**FOLDERS[0]["LibraryOptions"], "EnableRealtimeMonitor": True}, json.dumps(body))
+r = asyncio.run(A.jellyfin_playback("kid", remux=True))
+check("admin playback: no change, no call", "unchanged" in r and FakeHTTP.calls == [], json.dumps(r))
 
 print(f"\n{'ALL OK' if not fails else f'{fails} FAILED'}")
 sys.exit(1 if fails else 0)

@@ -4,10 +4,11 @@ Home Server MCP — ADMIN endpoint (scoped writes), stacks/mcp-admin.yaml.
 
 Same image as the read-only server, different entry point, container, port
 (:8106 via Caddy) and token (MCP_ADMIN_TOKEN). It serves only the tools in
-admin_tools.py: Sonarr/Radarr profile, custom-format, import-list and
-series/movie settings, searches and syncs, Jellyfin library monitoring and
-scans. No deletes, no Docker, no shell. Every change is logged and sent to
-Telegram.
+admin_tools.py: Sonarr/Radarr profile, custom-format, import and series/movie
+settings, searches, syncs and stuck queue entries; Jellyfin library
+monitoring, scans, transcoding and playback permissions. It deletes no files
+or torrents and has no Docker or shell access. Every change is logged and
+sent to Telegram.
 
 Only Claude Code on the laptop gets this token. Odysseus stays on the
 read-only server.

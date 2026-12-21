@@ -111,12 +111,12 @@ def arr_configured(app: str) -> bool:
     return bool(ARR.get(app, {}).get("key"))
 
 
-async def arr_get(app: str, path: str, params: dict | None = None):
+async def arr_get(app: str, path: str, params: dict | None = None, timeout: float = APP_TIMEOUT):
     cfg = ARR[app]
     if not cfg["key"]:
         raise RuntimeError(f"{app}: API key not configured ({app.upper()}_API_KEY in .env)")
     header = "X-API-KEY" if app == "bazarr" else "X-Api-Key"
-    async with httpx.AsyncClient(timeout=APP_TIMEOUT, headers={header: cfg["key"]}) as client:
+    async with httpx.AsyncClient(timeout=timeout, headers={header: cfg["key"]}) as client:
         resp = await client.get(f"{cfg['url']}/{cfg['api']}/{path.lstrip('/')}", params=params)
         resp.raise_for_status()
         return resp.json()
