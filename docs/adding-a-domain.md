@@ -43,7 +43,9 @@ ACME_EMAIL=your@email.com
 
 In `caddy/Caddyfile`:
 1. **Comment out** all port-based blocks (`:80`, `:8090`, `:8091`)
-2. **Uncomment** the domain-based blocks at the bottom
+2. **Uncomment** the domain-based blocks at the bottom, and compare each one
+   with the port-based block of the same app first. They are older: newer apps
+   have no block, and Vaultwarden needs Caddy on its `vault` network
 
 Do NOT leave both active — they will conflict.
 

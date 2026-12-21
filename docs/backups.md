@@ -1,9 +1,11 @@
-# Backups (Backrest → Backblaze B2)
+# Backups (Backrest → Backblaze B2 + the media drive)
 
-The server is one NVMe. Until this is set up, a dead disk loses every app's
-configuration, the Vaultwarden database *and* its backups at the same time.
-Backrest (`stacks/backrest.yaml`) runs restic on a schedule: encrypted,
-deduplicated, incremental snapshots sent to B2.
+Every app's configuration and the Vaultwarden database live on one NVMe.
+Backrest (`stacks/backrest.yaml`) runs restic every night and keeps two
+encrypted, deduplicated copies elsewhere: `daily` goes to B2 at 03:00 and
+`daily-hdd` to the media drive at 03:30 (both since 2026-12-07).
+`scripts/alert-check.py` sends a Telegram message if either hasn't started for
+30 hours. Backrest reports a run that fails, but not one that never starts.
 
 **What gets backed up:** Docker volumes (all app configs and databases,
 including Vaultwarden and its daily dumps), this repo with `.env`, Syncthing

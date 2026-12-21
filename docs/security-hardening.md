@@ -25,62 +25,92 @@ the data, (3) unpatched software, and (4) metadata leaking to third parties
 
 ## 1. SSH: keys only
 
-From the **laptop** (keep an existing server session open until the last check below passes;
-`100.82.82.78` is the server's Tailscale IP, `192.168.0.117` also works at home):
+`scripts/harden-host.py` does the server side of sections 1–3. With no option it
+only checks and changes nothing:
 
+**[ RUN ON ]  [ home server ]  [ host ]  [ READ-ONLY ]**
+```bash
+cd ~/home-server && sudo python3 scripts/harden-host.py
+```
+
+First give the server your key, from the **laptop** (`100.82.82.78` is the
+server's Tailscale IP, `192.168.0.117` also works at home):
+
+**[ RUN ON ]  [ laptop ]  [ home server SSH ]  [ WRITES ]**
 ```bash
 ssh-copy-id -i ~/.ssh/id_ed25519_personal.pub -o GSSAPIAuthentication=no wachacha@100.82.82.78
 ssh -i ~/.ssh/id_ed25519_personal -o GSSAPIAuthentication=no -o PasswordAuthentication=no wachacha@100.82.82.78 true && echo KEY OK
 ```
+Adds your key to the server, then tests it.
 
-Only continue if it prints `KEY OK`. Then **on the server**:
+Once that prints `KEY OK`, turn passwords off **on the server**, and leave that
+session open:
 
+**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-cd ~/home-server
-sudo install -m 0644 host/ssh/00-hardening.conf /etc/ssh/sshd_config.d/
-sudo sshd -t                                   # syntax check — must print nothing
-sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractive|permitrootlogin|authenticationmethods)'
-sudo systemctl reload ssh
+cd ~/home-server && sudo python3 scripts/harden-host.py --ssh
 ```
+Turns off password logins for 10 minutes.
 
-`sshd -T` must show `passwordauthentication no`. Verify from a **new** laptop
-terminal that both a key login works and a password login is refused:
+It refuses if no key login has worked in the last 24 hours. To make it
+permanent, log in from a **new** laptop terminal, then run this on the server
+before the 10 minutes are up:
 
+**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-ssh -o GSSAPIAuthentication=no wachacha@100.82.82.78 true && echo KEY OK
+cd ~/home-server && sudo python3 scripts/harden-host.py --ssh-keep
+```
+Keeps password logins off for good.
+
+A password login must now be refused:
+
+**[ RUN ON ]  [ laptop ]  [ host ]  [ READ-ONLY ]**
+```bash
 ssh -o PubkeyAuthentication=no -o GSSAPIAuthentication=no wachacha@100.82.82.78   # expect: Permission denied (publickey)
 ```
 
-Rollback (from the still-open session or the console): `sudo rm /etc/ssh/sshd_config.d/00-hardening.conf && sudo systemctl reload ssh`.
+Rollback: `sudo python3 scripts/harden-host.py --ssh-undo`, or at the console
+`sudo rm /etc/ssh/sshd_config.d/00-hardening.conf && sudo systemctl try-reload-or-restart ssh`.
 
 ## 2. OS patching
 
+**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
-sudo apt update && sudo apt full-upgrade
-sudo apt install unattended-upgrades
-sudo install -m 0644 host/apt/52unattended-upgrades-local /etc/apt/apt.conf.d/
-sudo unattended-upgrade --dry-run --debug 2>&1 | tail -5
-sudo reboot
+cd ~/home-server && sudo python3 scripts/harden-host.py --apply
 ```
 
-From then on Ubuntu security updates install daily on their own. Docker and
-Tailscale are excluded (a Docker daemon restart takes every container down) —
-upgrade those by hand. `scripts/alert-check.py` now alerts when security
-updates are pending or a reboot has been required for 3+ days.
+It installs every pending update except Docker's, turns on daily automatic
+security updates, upgrades Tailscale and keeps it off MagicDNS (section 3),
+stops the media drive's USB port from sleeping (docs/media-drive.md step 5), and
+closes `.env` and the TLS key to other users. It never reboots; it says when a
+reboot is needed.
+
+From then on Ubuntu security updates install daily on their own. Docker is
+excluded because upgrading it restarts every container. Do that by hand when
+nobody is using the server:
+
+**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
+```bash
+sudo apt update && sudo apt full-upgrade
+```
+Upgrades Docker too, which restarts every container once.
+
+`scripts/alert-check.py` alerts when security updates are pending or a reboot
+has been required for 3+ days.
 
 ## 3. Tailscale
 
-**Upgrade** (server was on 1.94.2; check the laptop too):
-```bash
-sudo apt update && sudo apt install --only-upgrade tailscale && tailscale version
-```
+`harden-host.py --apply` upgrades it and keeps the server off MagicDNS. The
+server *is* the DNS server, and `tailscale up` has re-enabled MagicDNS here
+twice, so change flags with `tailscale set` only. By hand:
 
-**Keep the server off MagicDNS** (it *is* the DNS server; Tailscale has
-re-enabled this twice after a `tailscale up`):
+**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
 ```bash
+sudo apt update && sudo apt install --only-upgrade tailscale
 sudo tailscale set --accept-dns=false
 resolvectl status | grep -E 'Current DNS|resolv.conf mode'   # must NOT list 100.100.100.100
 ```
+Upgrades Tailscale and turns off its DNS on the server.
 
 **Admin console** (login.tailscale.com/admin):
 - *Settings → Device management → Device approval: on.* A stolen auth key or
@@ -113,7 +143,7 @@ resolvectl status | grep -E 'Current DNS|resolv.conf mode'   # must NOT list 100
     ],
     "ssh": [],
     "tests": [
-      {"src": "you@example.com", "accept": ["tag:server:8092", "tag:server:80"]},
+      {"src": "you@example.com", "accept": ["tag:server:443", "tag:server:8092", "tag:server:80"]},
       {"src": "tag:server",      "deny":   ["<laptop-tailscale-ip>:22", "<phone-tailscale-ip>:22000"]}
     ]
   }
@@ -179,9 +209,9 @@ Serve is only reachable from the tailnet (Funnel stays off — check with
 
 ## 5. DNS privacy (AdGuard)
 
-If AdGuard's upstream is a plain IP such as 1.1.1.1 (what docs/go-time.md
-suggested), queries leave in plaintext and your ISP sees every domain every
-device looks up. Check and switch to encrypted upstreams. *AdGuard → Settings → DNS settings*:
+Today AdGuard uses one encrypted upstream, `dns10.quad9.net`. A plain IP such
+as 1.1.1.1 would show your ISP every domain every device looks up. Add a second
+encrypted one, so an outage at Quad9 doesn't stop DNS for the house. *AdGuard → Settings → DNS settings*:
 
 - **Upstream DNS servers** (encrypted):
   ```
@@ -206,6 +236,8 @@ plaintext, i.e. back in view of the ISP. Encrypted upstream is the better
 privacy trade for a home connection.
 
 ## 6. Syncthing privacy
+
+*Syncthing is off since 2026-12-14. Do this only if you turn it back on.*
 
 Syncthing announces your device ID and public IP to syncthing.net discovery
 servers and may relay traffic through community relays. With Tailscale you
@@ -245,8 +277,8 @@ Widget credentials — Homepage holds these, so give it the least it needs:
 
 | App | Setting |
 |---|---|
-| Home Assistant | create a non-admin user `homepage`, log in as it, *Profile → Long-lived access tokens*, put that token in `HOMEASSISTANT_API_KEY`. The current token is probably from your admin user (full control of the house) |
-| Kavita | create a non-admin user for `KAVITA_USER`/`KAVITA_PASS` |
+| Home Assistant | the tile reads `/api/template`, which Home Assistant allows only for administrators; a normal user's token gets 401. Create an admin user `homepage` just for this, log in as it, *Profile → Long-lived access tokens*, and put that token in `HOMEASSISTANT_API_KEY`. A separate user can be deleted without touching yours |
+| Kavita | the tile's statistics need an admin too: a separate admin user for `KAVITA_USER`/`KAVITA_PASS` |
 | AdGuard, qBittorrent, *arrs | can't scope keys. They're protected by dockerproxy no longer exposing container env to the `proxy` network |
 
 File permissions on the server (setup.sh does this for new installs):
@@ -258,7 +290,7 @@ Telemetry — turn off where it exists:
 
 | App | Setting |
 |---|---|
-| Sonarr / Radarr / Prowlarr | Settings → General → Analytics → *Send Anonymous Usage Data*: off |
+| Sonarr / Radarr / Prowlarr | done in their stack files (`…__LOG__ANALYTICSENABLED`) |
 | Bazarr | Settings → General → Analytics: off |
 | Home Assistant | Settings → System → Analytics: everything off |
 | Syncthing | Anonymous Usage Reporting: off (section 6) |
@@ -281,10 +313,11 @@ RSS in Oct 2026; Sonarr refused to import it). Defence in layers:
 
 ## 8. Verify
 
+**[ RUN ON ]  [ home server ]  [ host ]  [ READ-ONLY ]**
 ```bash
-python3 scripts/alert-check.py --print          # no pending security updates / reboot
-sudo sshd -T | grep passwordauthentication       # no
-tailscale status && tailscale serve status       # serve → :8092 only; no funnel
-resolvectl status | grep 'Current DNS'           # not 100.100.100.100
+cd ~/home-server
+sudo python3 scripts/harden-host.py              # every line ✓ except what you chose to skip
+python3 scripts/alert-check.py --print           # no problems
+tailscale serve status                           # serve → :8092 only; no funnel
 ```
 Then run `/security-audit` from the dev machine.

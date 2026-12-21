@@ -17,14 +17,18 @@ curl -fsSL https://tailscale.com/install.sh | sh
 ## 3. Connect and Advertise Your LAN
 
 ```bash
-# Replace 192.168.1.0/24 with your actual LAN subnet.
-# Find it with: ip route | grep -v default | head -1
-sudo tailscale up --advertise-routes=192.168.1.0/24
+# First connection. --accept-dns=false keeps Tailscale out of the server's DNS.
+sudo tailscale up --accept-dns=false
+# Your LAN subnet; check it with: ip route | grep -v default | head -1
+sudo tailscale set --advertise-routes=192.168.0.0/24
 ```
 
 This does two things:
 - Connects your server to your Tailscale network
-- Tells Tailscale "I can route traffic to the 192.168.1.x network"
+- Tells Tailscale "I can route traffic to the 192.168.0.x network"
+
+Change settings later with `tailscale set`, never `tailscale up`: `up` resets
+every option you leave out, and that has switched MagicDNS back on here twice.
 
 ## 4. Approve the Subnet Route
 
@@ -44,7 +48,7 @@ Install Tailscale on your phone/laptop:
 
 Once connected, you can access your server using either:
 - Its Tailscale IP (shown in the admin console, usually `100.x.x.x`)
-- Its LAN IP (e.g., `192.168.1.100`) if you approved subnet routes
+- Its LAN IP (e.g., `192.168.0.117`) if you approved subnet routes
 
 ## 6. Optional: Enable MagicDNS
 

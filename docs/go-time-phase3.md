@@ -5,6 +5,10 @@ eyes on the whole thing (Prometheus + Grafana), a reading library
 (Kavita + Calibre-Web), and automated quality profiles for the *arr
 stack (Profilarr). Seven new containers, same drill as before.*
 
+> **Written in February 2026.** Good for a fresh install, but the services have
+> moved on since. `docs/deployment.md` is the current reference, and the header
+> of each `stacks/*.yaml` has that service's setup.
+
 ---
 
 ## Before You Start
@@ -207,7 +211,7 @@ Open these URLs in your browser:
 
 Verify Prometheus is scraping all targets:
 ```bash
-curl -s http://localhost:9090/api/v1/targets | python3 -m json.tool | grep health
+docker exec prometheus wget -qO- http://localhost:9090/api/v1/targets | python3 -m json.tool | grep health
 ```
 You should see three `"up"` entries (prometheus, node-exporter, cadvisor).
 
@@ -245,16 +249,15 @@ them up.
   [grafana.com/grafana/dashboards](https://grafana.com/grafana/dashboards).
 
 **Prometheus data retention** — set to 30 days by default. If you need
-more history, edit `stacks/prometheus.yaml` and change
-`--storage.tsdb.retention.time=30d` to whatever you want. More days =
-more disk usage.
+more history, change `storage.tsdb.retention` in `prometheus/prometheus.yml`.
+More days = more disk usage.
 
 **Memory usage** — check how much RAM the full stack is using:
 ```bash
 docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}"
 ```
 The monitoring stack (Prometheus + Grafana + Node Exporter + cAdvisor)
-typically uses 300-500MB combined. If Grafana hits its 256m limit with
+typically uses 300-500MB combined. If Grafana hits its memory limit with
 complex dashboards, increase it in `stacks/grafana.yaml`.
 
 **Calibre-Web metadata.db** — this is the single most common issue.
@@ -276,12 +279,12 @@ docker compose logs SERVICE_NAME
 
 **Prometheus "no data" in Grafana:**
 - Wait 2-3 minutes after startup for the first scrape
-- Check targets: `curl http://localhost:9090/api/v1/targets`
+- Check targets: `docker exec prometheus wget -qO- http://localhost:9090/api/v1/targets`
 - All three targets should show `"health":"up"`
 
 **cAdvisor won't start (cgroup errors):**
 - Ubuntu 22.04+ uses cgroup v2 by default
-- Version v0.51.0 supports cgroup v2, but if you see errors:
+- cAdvisor supports it, but if you see errors:
   ```bash
   docker compose logs cadvisor
   ```
@@ -290,11 +293,12 @@ docker compose logs SERVICE_NAME
 
 **Grafana "permission denied" on startup:**
 - Grafana runs as UID 472 internally. If the volume was created by
-  a different user, fix it:
+  a different user, fix its owner (don't delete the volume: it holds your
+  dashboards):
   ```bash
-  docker compose down grafana
-  docker volume rm grafana_data
-  docker compose up -d grafana
+  docker compose stop grafana
+  docker run --rm --volumes-from grafana alpine chown -R 472:0 /var/lib/grafana
+  docker compose start grafana
   ```
 
 **Kavita can't find books:**
@@ -314,5 +318,4 @@ docker compose logs SERVICE_NAME
 container and the host itself, a reading library for your books and
 comics, and your *arr stack is running optimized TRaSH profiles
 automatically. The HP box is now a proper home infrastructure node.
-Next up would be Nextcloud for cloud storage replacement and WireGuard
-for a traditional VPN gateway — but that's Phase 4 territory.*
+What came after is in the README's roadmap.*

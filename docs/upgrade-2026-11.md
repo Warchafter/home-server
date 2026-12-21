@@ -1,5 +1,9 @@
 # November 2026 upgrade & hardening rollout
 
+**Waves 0–3 are done (2026-12-14).** Wave 4 is now mostly one script:
+docs/security-hardening.md. The next round of versions is in
+docs/upgrade-2026-12.md.
+
 This brings every image current, adds Backrest / Diun / Cleanuparr / Seerr,
 moves autoheal off the raw Docker socket, and locks things down. Do it in
 waves, and **do not run a bare `docker compose up -d` after `git pull`**: that
@@ -225,23 +229,26 @@ python3 scripts/alert-check.py --print
 python3 scripts/alert-check.py --mute 0     # alerts back on; anything still broken is sent on the next run
 ```
 
-The dry run should list nothing to recreate, except `anime-recs` (and
-`caddy`, for port 8111) until docs/anime.md step 4 is done. Don't run a real
-bare `up -d` before then: it would build and start Anime Recs without its MAL
-settings.
+The dry run should list nothing to recreate.
 
-**Rollback for a wave 3 service:** stop it, set its old tag back in
-`stacks/<name>.yaml`, restore its tarball into the volume
-(`docker run --rm --volumes-from <name> -v /srv/pre-upgrade-2026-12:/b alpine sh -c 'cd / && tar xzf /b/<name>.tgz'`),
-then start it. The 2026-12 copies are taken right before wave 3; the wave 0
-ones in `/srv/pre-upgrade-2026-11` are a month older. Once everything has run
-cleanly for a week, delete both folders.
+**Rollback for a wave 3 service** (example: Jellyfin). Set its old tag back in
+`stacks/jellyfin.yaml`, then:
+```bash
+app=jellyfin dir=/config         # uptime-kuma: dir=/app/data
+docker compose stop $app
+docker run --rm --volumes-from $app -v /srv/pre-upgrade-2026-12:/b:ro alpine sh -c \
+  "tar tzf /b/$app.tgz >/dev/null && find $dir -mindepth 1 -delete && tar xzf /b/$app.tgz -C /"
+docker compose up -d --no-deps $app
+```
+This empties the app's volume and unpacks the copy from just before wave 3. The
+volume has to be emptied: a leftover `-wal` file can corrupt the older database.
+These copies are named and packed differently from the ones in
+docs/upgrade-2026-12.md, so don't mix the two commands.
 
 ## Wave 4 — host and Tailscale
 
 Work through docs/security-hardening.md top to bottom (SSH keys, patches,
-reboot, Tailscale, Vaultwarden via Tailscale Serve, encrypted DNS, Syncthing
-privacy, app auth/telemetry checklist). Then install the alert cron if it
+reboot, Tailscale, encrypted DNS, app auth/telemetry checklist). Then install the alert cron if it
 isn't installed yet (docs/deployment.md → Alerting), and add a notification
 channel to Uptime Kuma.
 
@@ -249,22 +256,12 @@ channel to Uptime Kuma.
 
 - **Sonarr / Radarr → Settings → Media Management → Minimum Free Space: 20000 MB.**
   Imports stop before the disk is full, instead of crashing every SQLite app.
-- **Cleanuparr** (`:8107`): add qBittorrent (`http://gluetun:8080`), Sonarr
-  (`http://sonarr:8989`), Radarr (`http://radarr:7878`).
-  - *Queue Cleaner:* on, defaults.
-  - *Download Cleaner:* category `tv-sonarr` / `radarr` (whatever qB shows) —
-    max ratio 2.0 *or* max seed time 14 days, then **remove torrent + files**;
-    enable *unlinked downloads* (files no longer hardlinked into the library).
-  - *Seeker:* on, slowest interval.
-  - Run each job in dry-run first and read what it would remove.
-- **qBittorrent → Options → BitTorrent → Seeding Limits** as a backstop (ratio 2 /
-  20160 min, then *Remove torrent and its files*). Leave this off if you'd
-  rather Cleanuparr be the only thing deleting.
-- **HEVC 10-bit hardware decode test** (the kernel 6.8 amdgpu hang is long fixed
-  on 7.0, and Jellyfin 12 carries an AMD hevc_vaapi fix). Jellyfin → Playback →
-  Transcoding → enable *HEVC 10bit* decoding → play an x265 10-bit file that
-  needs a transcode (Interstellar / Blade Runner 2049) and seek around hard
-  for a few minutes. Watch `sudo dmesg -w | grep -i amdgpu` and the NVMe temp
-  (MCP `health_summary`). Any `ring gfx timeout` → switch it back off.
+- **Cleanuparr and Seerr**: `scripts/setup-apps.py` (docs/upgrade-2026-12.md §4).
+- **qBittorrent → Options → BitTorrent → Seeding Limits**: keep the action on
+  *Stop*. "Remove torrent and its files" would skip Cleanuparr's checks and could
+  delete a finished download that was never imported.
+- **HEVC 10-bit hardware decode:** on since 2026-12-16, tested. If a `ring gfx
+  timeout` ever shows up in `sudo dmesg`, switch it off again under Jellyfin →
+  Playback → Transcoding.
 - **Profilarr v1.1.5 is the last v1 release and is unmaintained.** v2 has no
   migration path. Keep v1 until you have time to set v2 up from scratch.

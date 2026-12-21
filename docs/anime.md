@@ -58,7 +58,7 @@ In Sonarr (`:8094`):
 
 1. **Settings > Media Management > Root Folders > Add** → `/media/anime`.
 2. **Settings > Profiles > Quality Profiles > +** named **Anime**:
-   - Enable Bluray-1080p, WEBDL-1080p, WEBRip-1080p, HDTV-1080p.
+   - Enable Bluray, WEBDL, WEBRip and HDTV at 1080p and 720p.
    - Upgrade until Bluray-1080p.
    - Optional: Profilarr's database has anime custom formats
      ("Anime Bluray Tier 1–5", "Anime WEB-DL Tier 1–2"). Score them per the
@@ -69,7 +69,36 @@ In Sonarr (`:8094`):
      `ANIME_QUALITY_PROFILE` in `.env` to use a different one.
 3. Anime lives mostly on anime-specific trackers. In **Prowlarr** (`:8096`),
    add **Nyaa.si** (public). Prowlarr syncs it to Sonarr with the TV/Anime
-   category (5070).
+   category (5070). Set its **Category** to **Anime - English-translated**:
+   the default also returns French releases and raws without subtitles.
+
+### Keeping it in English
+
+Sonarr can't tell a French-subbed release from an English one by quality, so
+custom formats do it. They score −10000 in the anime profiles, which means
+"never grab":
+
+- **French release**: VOSTFR, TRUEFRENCH and similar tags, plus the French
+  groups on TRaSH's list. "MULTi" alone isn't matched, because good English
+  releases use it too.
+- **Anime raw (no subs)**: raw rips.
+- **Hi10P (no GPU decoding)**: 10-bit H.264, common on older anime Blu-rays. The
+  server's GPU can't decode it, so playing it on most devices would load the CPU.
+  AV1 is blocked for the same reason; 10-bit x265 is fine. If an old show finds
+  nothing at all, set this one's score to 0 and search again.
+
+Two things about Sonarr that aren't obvious:
+
+- **Quality beats format score.** The score only decides between releases of
+  the same quality, or of qualities in the same group.
+- **The score only guards grabbing, not importing.** A French Blu-ray that's
+  already downloading still gets imported when it finishes, and on the *Anime*
+  profile it replaces an English WEB copy, because Blu-ray ranks higher.
+
+**Anime WEB-DL** is the profile for a show whose Blu-rays exist only in
+French. WEB and Blu-ray 1080p share a group in it, so the format score
+decides and an English WEB release beats, or later replaces, a French
+Blu-ray. Move the show back to *Anime* when an English Blu-ray is out.
 
 ## 4. Deploy Anime Recs
 
@@ -152,9 +181,8 @@ create the Watching list first and add Plan to Watch later.
 
 1. **TheTVDB metadata.** Ani-Sync matches shows to MAL most reliably with
    TheTVDB metadata.
-   - Go to **Dashboard > Plugins**, set the filter to **Available** (10.11
-     has no Catalog tab), then **TheTVDB > Install**, then
-     restart Jellyfin.
+   - Go to **Dashboard > Plugins**, open the available plugins, then
+     **TheTVDB > Install**, then restart Jellyfin.
 2. **Library.** Go to **Dashboard > Libraries > Add Media Library**.
    - Content type **Shows**, name **Anime**, folder `/media/anime`.
    - Tick **TheTVDB** as the first metadata downloader for series, seasons

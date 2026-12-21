@@ -129,12 +129,13 @@ Don't touch anything else. Save and exit (`Ctrl+X`, then `Y`, then `Enter`).
 
 ### 5. Fire it up
 
-The Docker services share a network called `proxy`. Create it first,
-then start everything:
+The Docker services share a network called `proxy`. `setup.sh` creates it
+and the others; if you skipped that, create them first (README, step 5).
+Then start the Phase 1 services:
 
 ```bash
 docker network create proxy
-docker compose up -d
+docker compose up -d caddy adguard dockerproxy uptime-kuma homepage
 ```
 
 Docker pulls the images (first run downloads ~400MB total) and starts
@@ -169,8 +170,9 @@ The wizard will ask you to:
 2. **Set the DNS server** to listen on port `53` — **again, defaults are fine**
 3. **Create an admin username and password** — pick something you'll
    remember, you'll need it for the dashboard widget later
-4. **Choose upstream DNS** — use `1.1.1.1` (Cloudflare) or `8.8.8.8`
-   (Google), either works
+4. **Choose upstream DNS** — use an encrypted one such as
+   `https://dns.quad9.net/dns-query` (docs/security-hardening.md §5). A plain
+   `1.1.1.1` lets your ISP read every lookup
 
 Finish the wizard. You'll land on the AdGuard dashboard.
 
@@ -231,7 +233,9 @@ to router-wide later.
 1. Log into your router's admin page (usually `192.168.0.1` or `192.168.1.1`)
 2. Find **DHCP Server** settings (sometimes under LAN or Network)
 3. Set **Primary DNS** to `THE_IP`
-4. Set **Secondary DNS** to `1.1.1.1` (fallback if the HP is ever off)
+4. Set **Secondary DNS** to the router itself, `192.168.0.1` (fallback if the
+   HP is ever off). Not `1.1.1.1`: Chrome sees it, switches to Cloudflare's
+   encrypted DNS and skips AdGuard completely
 5. Save
 
 Devices pick this up as their DHCP leases renew (check your router's
@@ -262,7 +266,7 @@ nmcli con down "YOUR_WIFI_NAME" && nmcli con up "YOUR_WIFI_NAME"
 1. Settings > Network & internet > Wi-Fi > your network
 2. Click **Edit** next to DNS server assignment
 3. Switch to **Manual**, toggle **IPv4** on
-4. Preferred DNS: `THE_IP`, Alternate DNS: `1.1.1.1`
+4. Preferred DNS: `THE_IP`, Alternate DNS: `192.168.0.1`
 5. Save
 
 **Android (Pixel, etc.):**
@@ -270,7 +274,7 @@ nmcli con down "YOUR_WIFI_NAME" && nmcli con up "YOUR_WIFI_NAME"
 2. Tap the gear next to your Wi-Fi network, then the pencil icon
 3. Advanced options > IP settings > **Static**
 4. Fill in: your phone's current IP, Gateway `192.168.0.1`,
-   Prefix length `24`, DNS 1 `THE_IP`, DNS 2 `1.1.1.1`
+   Prefix length `24`, DNS 1 `THE_IP`, DNS 2 `192.168.0.1`
 5. Save
 
 **IMPORTANT for Android:** Check Settings > Network & internet >
@@ -319,7 +323,8 @@ cellular, laptop at a coffee shop — Tailscale makes it dead simple.
 The setup script already installed it. Just activate it:
 
 ```bash
-sudo tailscale up --advertise-routes=192.168.0.0/24
+sudo tailscale up --accept-dns=false
+sudo tailscale set --advertise-routes=192.168.0.0/24
 ```
 
 Replace `192.168.0.0/24` with your actual subnet (check with

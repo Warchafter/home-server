@@ -32,7 +32,7 @@ HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 │   ├── Gluetun          ─ VPN tunnel (ProtonVPN, for qBittorrent)
 │   ├── qBittorrent      ─ download client (via Caddy :8097, VPN-routed)
 │   ├── Home Assistant   ─ smart home automation (via Caddy :8098)
-│   ├── Syncthing        ─ file sync (via Caddy :8099)
+│   ├── Syncthing        ─ file sync (disabled)
 │   ├── Grafana          ─ metrics dashboards (via Caddy :8100)
 │   ├── Prometheus       ─ metrics collection (internal)
 │   ├── Node Exporter    ─ host metrics (internal)
@@ -67,7 +67,7 @@ nano .env
 docker compose up -d
 
 # 6. FIRST RUN: Complete AdGuard setup wizard at http://SERVER_IP:3000
-#    (Set admin password, pick upstream DNS like 1.1.1.1)
+#    (Set admin password, pick an encrypted upstream: docs/security-hardening.md §5)
 ```
 
 Then open `http://<SERVER_IP>` for the dashboard.
@@ -81,7 +81,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | AdGuard Home | `http://SERVER_IP:8091` | DNS admin panel + ad blocking stats |
 | AdGuard Setup | `http://SERVER_IP:3000` | One-time setup wizard (first run only) |
 | AdGuard DNS | `SERVER_IP:53` | Network-wide ad blocking (point router here) |
-| Vaultwarden | `https://SERVER_IP:8092` | Password manager (Bitwarden-compatible, self-signed TLS) |
+| Vaultwarden | `https://<machine>.<tailnet>.ts.net` (Tailscale Serve); LAN fallback `https://SERVER_IP:8092`, self-signed | Password manager (use the first address in the Bitwarden apps) |
 | Jellyfin | `http://SERVER_IP:8093` | Media server (movies, TV, music) |
 | Sonarr | `http://SERVER_IP:8094` | TV show management & automation |
 | Radarr | `http://SERVER_IP:8095` | Movie management & automation |
@@ -95,7 +95,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | Profilarr | `http://SERVER_IP:8103` | TRaSH profile sync for Sonarr/Radarr |
 | Bazarr | `http://SERVER_IP:8104` | Automatic subtitle management |
 | MCP | `http://SERVER_IP:8105/mcp` | Read-only AI tool server (Claude Code / Odysseus), bearer token |
-| MCP admin | `http://SERVER_IP:8106/mcp` | Scoped Sonarr/Radarr/Jellyfin settings changes, Claude Code only; no deletes; changes announced on Telegram |
+| MCP admin | `http://SERVER_IP:8106/mcp` | Scoped Sonarr/Radarr/Jellyfin settings changes, Claude Code only; deletes no files or torrents; changes announced on Telegram |
 | Backrest | `https://<machine>.<tailnet>.ts.net:8443` (Tailscale Serve) | Encrypted offsite backups (restic → Backblaze B2); UI is loopback-only |
 | Cleanuparr | `http://SERVER_IP:8107` | Cleans stalled downloads, enforces seeding limits |
 | Seerr | `http://SERVER_IP:8108` | Request movies/shows (Jellyfin login) |
@@ -155,7 +155,13 @@ Then open `http://<SERVER_IP>` for the dashboard.
 ├── homepage/config/           # Dashboard configuration
 ├── scripts/
 │   ├── setup.sh               # Bootstrap script for fresh server
-│   ├── alert-check.py         # Host cron watchdog: disk, crash loops, patches
+│   ├── alert-check.py         # Host cron watchdog: disk, crash loops, backups, patches
+│   ├── harden-host.py         # Host checks and fixes: updates, SSH, USB power, SSD alerts
+│   ├── setup-apps.py          # Sets up Seerr and Cleanuparr through their APIs
+│   ├── upgrade-2026-12.sh     # One app at a time, data copied first
+│   ├── vault-restore-test.py  # Proves the newest Vaultwarden backup restores
+│   ├── media-drive-format.sh
+│   ├── smartd-alert.sh        # Drive warnings to Telegram
 │   ├── health-report.py
 │   └── jellyfin-prune-stale-userdata.py
 └── docs/                      # Guides and reference
@@ -176,9 +182,9 @@ Then open `http://<SERVER_IP>` for the dashboard.
     Vaultwarden on a real cert via Tailscale Serve, encrypted DNS upstreams,
     Syncthing without public discovery/relays, telemetry off
   - Tailscale exit node (replaces the WireGuard/wg-easy plan)
+  - 10 TB media drive with a second, local backup copy — `docs/media-drive.md`
 - **Next**
-  - 2.5" SATA drive for media + a local restic repository (3-2-1)
-  - Immich (photos) once the SATA drive is in
+  - Immich (photos)
   - Pocket ID + Tinyauth (passkey SSO) once there is a domain with HTTPS
   - Public domain + Caddy TLS (`docs/adding-a-domain.md`), then ntfy if Discord/Telegram stop being enough
 - **Only if needed:** Navidrome + Lidarr (music), Mosquitto + Zigbee2MQTT (after buying a coordinator),

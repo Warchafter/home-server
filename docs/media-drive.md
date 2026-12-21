@@ -232,20 +232,16 @@ docker start $(cat ~/media-containers.txt)
 
 ## 5. USB power settings
 
+Linux may put the enclosure's USB port to sleep, and then the drive drops off.
+The "Media drive USB power" line shows whether it can:
+
 **[ RUN ON ]  [ home server ]  [ host ]  [ READ-ONLY ]**
 ```bash
-for d in /sys/bus/usb/devices/*/; do [ -f "$d/idVendor" ] && printf '%s %s:%s %s power=%s\n' "$(basename "$d")" "$(cat "$d/idVendor")" "$(cat "$d/idProduct")" "$(cat "$d/product" 2>/dev/null)" "$(cat "$d/power/control")"; done
+cd ~/home-server && sudo python3 scripts/harden-host.py
 ```
-Find the enclosure's line. If it says `power=on`, you're done. If it says
-`power=auto`, Linux may suspend it and the drive drops off. Fix it with that
-line's `VVVV:PPPP` and device id (e.g. `2-1`):
 
-**[ RUN ON ]  [ home server ]  [ host ]  [ WRITES ]**
-```bash
-echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="VVVV", ATTR{idProduct}=="PPPP", ATTR{power/control}="on"' | sudo tee /etc/udev/rules.d/50-media-drive-no-autosuspend.rules
-echo on | sudo tee /sys/bus/usb/devices/2-1/power/control
-```
-Turns off USB autosuspend for the enclosure, now and on every boot.
+`sudo python3 scripts/harden-host.py --apply` turns it off, now and on every
+boot. It also installs OS updates (docs/security-hardening.md §2).
 
 Many enclosures also spin the drive down after ~10 minutes idle. That's
 harmless; the first play after a quiet spell just waits a few seconds for
@@ -267,6 +263,8 @@ sudo systemctl restart smartmontools
 ```
 Installs the hook as a root-owned copy, swaps smartd's default "scan and
 email root" line for one that watches the media drive, and restarts smartd.
+The system SSD gets the same alerts (over 75 °C instead of 55) from
+`harden-host.py --apply`.
 `-M test` sends one test message now. You should get a
 `💽 … SMART EmailTest …` message on Telegram. Then remove the test flag:
 
@@ -292,7 +290,8 @@ anything while the drive isn't mounted.
 
 ## Later
 
-- **Local backup copy (3-2-1):** a second Backrest repository on this drive,
-  e.g. `/srv/media/.backrest`. See docs/backups.md "Later: a local copy".
+- **Local backup copy (3-2-1):** done 2026-12-07, in
+  `/srv/media/.backrest-repo`. See docs/backups.md "Local copy on the media
+  HDD (3-2-1)".
 - **Warranty claims:** keep the ServerPartDeals order email. The warranty
   runs 2 years from delivery, so until about December 2028.

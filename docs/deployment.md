@@ -23,7 +23,7 @@ docker compose up -d
 
 # 6. IMPORTANT: Complete AdGuard setup wizard at http://SERVER_IP:3000
 #    - Set an admin username and password
-#    - Choose upstream DNS (e.g., 1.1.1.1)
+#    - Choose an encrypted upstream DNS (docs/security-hardening.md section 5)
 #    After the wizard, access AdGuard normally at http://SERVER_IP:8091
 ```
 
@@ -53,8 +53,11 @@ docker compose restart caddy
 # Pull latest config from git
 git pull
 
-# Recreate containers with updated compose files
-docker compose up -d
+# See what would be recreated, then recreate those by name
+docker compose --dry-run up -d
+docker compose up -d --no-deps <service> ...
+# Gluetun always together with qBittorrent, which lives in its network:
+docker compose up -d --force-recreate gluetun qbittorrent
 
 # If you changed caddy/Caddyfile (not caddy.yaml), reload Caddy separately:
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
@@ -63,11 +66,11 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ### Update container images
 ```bash
 # Since images are pinned to specific versions in the compose files,
-# update the version tags in stacks/*.yaml first, then:
-docker compose pull
-
-# Recreate containers with new images
-docker compose up -d
+# update the version tags in stacks/*.yaml first, then, one app at a time:
+docker compose pull <service>
+docker compose up -d --no-deps <service>
+# Copy the app's volume first if the new version migrates its database
+# (docs/upgrade-2026-12.md shows how, and how to go back).
 ```
 
 ### Stop everything
@@ -111,16 +114,22 @@ volume and keeping the last 30 days. Check backup status:
 ```bash
 docker compose logs vaultwarden-backup
 ```
+Prove that the newest one restores (reads only; run it every few months):
+```bash
+sudo python3 scripts/vault-restore-test.py
+```
 
-**Everything else (automated): Backrest → Backblaze B2.** Encrypted daily
-snapshots of all Docker volumes, the repo + `.env`, Syncthing data and the
-book/comic library. Setup, excludes and restore steps: `docs/backups.md`.
+**Everything else (automated): Backrest → Backblaze B2 and the media drive.**
+Two encrypted daily snapshots of all Docker volumes, the repo + `.env`,
+Syncthing data and the book library (not comics). `alert-check.py` sends a
+Telegram message if either one stops running. Setup, excludes and restore
+steps: `docs/backups.md`.
 
 **Manual fallback** (e.g. before a risky upgrade):
 - This Git repo (it's your entire server config)
 - The `.env` file (not in git — copy it somewhere safe)
-- Docker volumes (Phase 1): `adguard_conf`, `adguard_work`, `uptime_kuma_data`, `caddy_data`, `caddy_config`
-- Docker volumes (Phase 2): `jellyfin_config`, `sonarr_config`, `radarr_config`, `prowlarr_config`, `qbittorrent_config`, `homeassistant_config`, `syncthing_config`
+- `vaultwarden_data` and `vaultwarden_backup` first; then every other volume
+  `docker volume ls` shows, except `prometheus_data` and `backrest_cache`
 - Bind mount directories: `MEDIA_PATH` (media library), `SYNCTHING_DATA_PATH` (synced files)
 
 To dump a volume to a tarball:
@@ -150,8 +159,10 @@ hand can be read remotely first:
 A second container, `mcp-admin` (`http://SERVER_IP:8106/mcp`, its own
 `MCP_ADMIN_TOKEN`), lets Claude Code change Sonarr/Radarr/Jellyfin settings:
 custom-format scores, quality profiles, import-list settings, series/movie
-monitoring, searches, list syncs, and Jellyfin library monitoring and scans.
-It can't delete anything, reach Docker or touch files. Every change appears
+monitoring, searches, list syncs, stuck queue entries, import settings, and
+Jellyfin library monitoring, scans, transcoding and playback permissions.
+It can't delete files or torrents, reach Docker or touch the disk. Dropping a
+queue entry leaves the torrent in qBittorrent. Every change appears
 as `CHANGE ...` in `docker logs mcp-admin` and on Telegram. Only the laptop
 gets this token; Odysseus stays on the read-only server. See
 `stacks/mcp-admin.yaml`.
@@ -188,13 +199,12 @@ restart, so a deploy days later can look like the deploy broke them.
 3. autoheal brings the four *arr containers back within ~2 minutes. Prometheus
    resumes on its own; restart it only if Grafana stays blank.
 
-To stop this recurring: qBittorrent > Options > BitTorrent > Seeding Limits
-with the action "Remove torrent and its files" (the library hardlink survives),
-and Sonarr/Radarr > Settings > Download Clients > "Remove Completed".
+To stop this recurring: Cleanuparr removes downloads whose show or movie is no
+longer in the library (`scripts/setup-apps.py`, then `--live`).
 
 ### Jellyfin: deleted shows linger, new shows never appear
 
-Jellyfin 10.11 bug (fixed only in 12.0): removing an item can fail with
+Only on Jellyfin 10.11; fixed in 12.0, and this server runs 12.4. Removing an item can fail with
 `UNIQUE constraint failed: UserData.ItemId, UserData.UserId, UserData.CustomDataKey`
 and every library refresh aborts at that point. Check:
 ```bash
