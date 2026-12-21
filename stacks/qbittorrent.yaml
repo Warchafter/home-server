@@ -30,7 +30,7 @@
 
 services:
   qbittorrent:
-    image: linuxserver/qbittorrent:5.3.0
+    image: linuxserver/qbittorrent:5.3.1
     container_name: qbittorrent
     restart: unless-stopped
     security_opt:
@@ -43,6 +43,8 @@ services:
       - FOWNER
       - SETUID
       - SETGID
+      - KILL                   # lets the root supervisor stop the uid 1000 process cleanly
+    stop_grace_period: 60s     # time to save the state of every torrent
     # Route ALL network traffic through Gluetun's VPN tunnel.
     # This replaces the 'networks' and 'ports' sections — qBittorrent
     # shares Gluetun's network namespace and uses its IP.
