@@ -16,6 +16,8 @@ This runs from cron on the host and checks:
     signature autoheal produces when a container crashes at startup
   * the Vaultwarden backup: the newest zip in vaultwarden-backup's
     /bitwarden/archive must be under VW_BACKUP_MAX_HOURS old
+  * the Backrest plans: each must have started in the last BACKREST_MAX_HOURS.
+    Backrest itself reports a backup that fails, but not one that never runs
 
 Sends one message per NEW problem, a reminder every REMIND_HOURS while it
 persists, and a short "back to normal" line when it clears. Messages are kept
@@ -61,6 +63,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -71,6 +74,9 @@ DEFAULT_DISK_THRESHOLD = 85
 PATCH_GRACE_DAYS = 3
 VW_BACKUP_CONTAINER = "vaultwarden-backup"
 VW_BACKUP_MAX_HOURS = 50   # nightly at 02:00: one missed night plus slack
+BACKREST_CONTAINER = "backrest"
+BACKREST_PLANS = {"daily": "Backblaze backup", "daily-hdd": "local backup on the media drive"}
+BACKREST_MAX_HOURS = 30    # both run nightly
 REBOOT_REQUIRED = Path("/var/run/reboot-required")
 APT_CHECK = "/usr/lib/update-notifier/apt-check"
 # problem key -> hours it must persist before the first message (default 0)
@@ -210,6 +216,32 @@ def check_vaultwarden_backup() -> dict:
     return {}
 
 
+def backrest_plans_run(log: str) -> set:
+    # INFO running task {"task": "backup for plan \"daily\"", ...
+    return set(re.findall(r'running task.*?backup for plan \\*"([^"\\]+)', log))
+
+
+def check_backrest() -> dict:
+    docker = shutil.which("docker") or "/usr/bin/docker"
+    try:
+        info = subprocess.run([docker, "inspect", "-f", "{{.State.Running}} {{.State.StartedAt}}", BACKREST_CONTAINER],
+                              capture_output=True, text=True, timeout=30)
+        running, started = info.stdout.split()
+        up_h = (time.time() - datetime.fromisoformat(started[:19] + "+00:00").timestamp()) / 3600
+        # A recreated container starts with an empty log, so give it a full cycle first.
+        if running != "true" or up_h < BACKREST_MAX_HOURS:
+            return {}
+        r = subprocess.run([docker, "logs", "--since", f"{BACKREST_MAX_HOURS}h", BACKREST_CONTAINER],
+                           capture_output=True, text=True, timeout=30)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return {}
+    if r.returncode != 0:
+        return {}
+    ran = backrest_plans_run(r.stdout + r.stderr)
+    return {f"backrest:{plan}": f"{name} hasn't run for over {BACKREST_MAX_HOURS} hours — docker logs backrest"
+            for plan, name in BACKREST_PLANS.items() if plan not in ran}
+
+
 def fstab_mountpoints() -> set:
     points = set()
     try:
@@ -259,6 +291,7 @@ def label(key: str) -> str:
         "download-exe": f"{rest} (removed)",
         "host": {"reboot": "reboot", "security-updates": "security updates"}.get(rest, rest),
         "vaultwarden-backup": "Vaultwarden backup",
+        "backrest": BACKREST_PLANS.get(rest, rest),
         "docker": "docker",
     }.get(kind, key)
 
@@ -343,6 +376,7 @@ def main() -> int:
     problems.update(check_patches())
     problems.update(check_downloads(media))
     problems.update(check_vaultwarden_backup())
+    problems.update(check_backrest())
 
     if args.print:
         print("\n".join(problems.values()) if problems else "no problems")

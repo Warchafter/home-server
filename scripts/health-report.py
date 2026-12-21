@@ -146,13 +146,14 @@ def main():
 
     # ---- Network ----
     section("NETWORK — receive drops (last 5m rate, real NICs only)")
-    drops = q('rate(node_network_receive_drop_total{device!~"lo|veth.*|docker.*|br.*|tailscale.*"}[5m])')
+    # From cAdvisor: node-exporter only sees its own container's interfaces.
+    drops = q('rate(container_network_receive_packets_dropped_total{id="/",interface=~"(en|eth|wl).*"}[5m])')
     any_drop = False
     for r in drops:
         d = val(r)
         if d > 0:
             any_drop = True
-            print(f"  {r['metric'].get('device','?'):<12}{d:.2f} drops/s  <--")
+            print(f"  {r['metric'].get('interface','?'):<12}{d:.2f} drops/s{'  <--' if d >= 1 else ''}")   # a few a minute are normal
     if not any_drop:
         print("  no receive drops on physical NICs")
 

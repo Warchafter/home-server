@@ -14,9 +14,12 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 #
 # smartd's message starts with "Device: <the long by-id path> [SAT], ", which
-# says nothing useful in a chat; strip it. The only watched drive is the media
-# HDD, so name it that.
+# says nothing useful in a chat; strip it and name the drive.
+case ${SMARTD_DEVICE:-} in
+    /dev/nvme*) DRIVE="System SSD" ;;
+    *) DRIVE="Media HDD" ;;
+esac
 MSG=${SMARTD_MESSAGE:-${SMARTD_FAILTYPE:-unknown} warning, no details}
 MSG=${MSG#Device: *, }
 exec /usr/sbin/runuser -u wachacha -- /usr/bin/python3 /home/wachacha/home-server/scripts/alert-check.py \
-    --send "Media HDD: $MSG — sudo smartctl -a ${SMARTD_DEVICE:-/dev/sda}"
+    --send "$DRIVE: $MSG — sudo smartctl -a ${SMARTD_DEVICE:-/dev/sda}"
