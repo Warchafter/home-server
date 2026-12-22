@@ -51,7 +51,6 @@ include:
   # --- Phase 4: AI Integration ---
   - path: stacks/mcp.yaml
   - path: stacks/mcp-admin.yaml
-  - path: stacks/command-center.yaml
   - path: stacks/anime-recs.yaml
 
 # =============================================================================
@@ -99,7 +98,7 @@ networks:
   dockerapi:
     name: dockerapi
     driver: bridge
-    internal: true   # no egress; only dockerproxy + its clients (homepage, diun, mcp, command-center)
+    internal: true   # no egress; only dockerproxy + its clients (homepage, diun, mcp)
   scrapers:
     name: scrapers
     driver: bridge   # FlareSolverr + Prowlarr only; keeps the browser off `proxy`

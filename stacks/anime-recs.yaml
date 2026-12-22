@@ -18,7 +18,7 @@
 # start a search. Both POST routes require an X-Anime-Recs header, so other
 # websites open in your browser can't trigger them (CORS preflight).
 #
-# NO AUTH on the page, same as Homepage/Command Center: anyone who can reach
+# NO AUTH on the page, same as Homepage: anyone who can reach
 # :8111 can add series to Sonarr. Fine while the server is LAN/Tailscale
 # only. Put it behind auth before exposing anything publicly.
 #

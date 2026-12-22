@@ -98,10 +98,10 @@ Then, in the apps:
 **[ RUN ON ]  [ home server ]  [ seerr · cleanuparr ]  [ WRITES ]**
 ```bash
 python3 scripts/setup-apps.py
-docker compose restart seerr && docker compose up -d --no-deps command-center
+docker compose restart seerr
 ```
 Asks for your Jellyfin admin login and your Cleanuparr login, connects both apps
-to the rest, and saves their API keys in `.env`. Cleanuparr starts in dry run:
+to the rest, and saves Cleanuparr's API key in `.env`. Cleanuparr starts in dry run:
 it removes nothing yet. The rules are at the top of the script.
 
 A day later, `python3 scripts/setup-apps.py --report` lists what it would have

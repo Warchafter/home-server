@@ -7,16 +7,15 @@ Config-as-code for a personal home server running Docker Compose on an HP EliteD
 ```
 HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 ├── Tailscale (host-level VPN — not a container)
-├── Docker Engine + Compose v2 (34 containers)
+├── Docker Engine + Compose v2 (33 containers)
 │   ├── Caddy            ─ reverse proxy (ports 80, 8090-8111 except 8092/8106)
-│   ├── Docker Proxy     ─ read-only Docker API proxy (Homepage, MCP, Diun, Command Center)
+│   ├── Docker Proxy     ─ read-only Docker API proxy (Homepage, MCP, Diun)
 │   ├── Autoheal         ─ restarts unhealthy containers (via restart-only proxy)
 │   ├── Diun             ─ notifies on new image versions (never auto-updates)
 │   ├── Backrest         ─ encrypted restic backups to Backblaze B2 (loopback + Tailscale Serve)
 │   ├── AdGuard Home     ─ DNS + ad blocking (port 53)
 │   ├── Uptime Kuma      ─ uptime monitoring (via Caddy :8090)
 │   ├── Homepage         ─ dashboard (via Caddy :80)
-│   ├── Command Center   ─ live topology / requests / event log (via Caddy :8110)
 │   ├── Anime Recs       ─ seasonal anime picks from MyAnimeList, add to Sonarr (via Caddy :8111)
 │   ├── Vaultwarden      ─ password manager (self-signed TLS :8092)
 │   ├── Vaultwarden Bkup ─ automated encrypted backups
@@ -100,7 +99,6 @@ Then open `http://<SERVER_IP>` for the dashboard.
 | Cleanuparr | `http://SERVER_IP:8107` | Cleans stalled downloads, enforces seeding limits |
 | Seerr | `http://SERVER_IP:8108` | Request movies/shows (Jellyfin login) |
 | Storyteller | `http://SERVER_IP:8109` | Read-along ebooks: syncs EPUBs with audiobooks (CPU Whisper) |
-| Command Center | `http://SERVER_IP:8110` | Live dashboard: traffic map, request tracker (`?view=requests` for phones), event log |
 | Anime Recs | `http://SERVER_IP:8111` | Each season's anime ranked against your MyAnimeList; one-click add to Sonarr |
 | Diun | — (notifications only) | New image version alerts to Discord/Telegram |
 | Tailscale | Host-level | Secure remote access from anywhere via VPN |
@@ -139,13 +137,11 @@ Then open `http://<SERVER_IP>` for the dashboard.
 │   ├── backrest.yaml
 │   ├── seerr.yaml
 │   ├── cleanuparr.yaml
-│   ├── command-center.yaml
 │   └── anime-recs.yaml
 ├── autoheal/haproxy.cfg       # Docker API allowlist for autoheal
 ├── diun/diun.yml              # Image update notifier config
 ├── host/                      # Host-level config (sshd drop-in, unattended-upgrades)
 ├── mcp/                       # Read-only MCP server source
-├── command-center/            # Live dashboard source (DEMO=1 python app.py for UI work)
 ├── anime-recs/                # Seasonal anime recommender source (DEMO=1 python app.py)
 ├── caddy/
 │   └── Caddyfile              # Reverse proxy rules

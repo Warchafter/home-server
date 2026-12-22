@@ -109,7 +109,7 @@ MAL_CLIENT_ID=<the Client ID from step 1>
 MAL_USERNAME=<your MAL username>
 ```
 
-`SONARR_API_KEY` is already there for Homepage and Command Center.
+`SONARR_API_KEY` is already there for Homepage.
 
 **[ RUN ON ]  [ home server ]  [ anime-recs + caddy ]  [ docker ]  [ WRITES ]**
 ```

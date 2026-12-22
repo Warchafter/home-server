@@ -229,16 +229,6 @@
 }
 
 # ---------------------------------------------------------------------------
-# Command Center — live read-only dashboard (topology, requests, event log)
-# Access at: http://SERVER_IP:8110
-# /api/stream is Server-Sent Events; Caddy flushes text/event-stream as-is.
-# ---------------------------------------------------------------------------
-:8110 {
-	import security_headers
-	reverse_proxy command-center:8000
-}
-
-# ---------------------------------------------------------------------------
 # Anime Recs — seasonal anime picks ranked against your MyAnimeList
 # Access at: http://SERVER_IP:8111
 # ---------------------------------------------------------------------------

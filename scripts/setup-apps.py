@@ -22,7 +22,7 @@ A torrent tagged "keep" in qBittorrent is always left alone. Library files are
 out of its reach: it sees /media read-only.
 
 Safe to run again: it only adds what's missing. Passwords are typed, sent to
-the app on this machine and never stored. The two API keys go into .env.
+the app on this machine and never stored. Cleanuparr's API key goes into .env.
 """
 
 import argparse
@@ -161,7 +161,6 @@ def setup_seerr(env: dict) -> None:
 
     call("POST", f"{SEERR}/settings/network", {"trustProxy": True}, h)
     call("POST", f"{SEERR}/settings/initialize", headers=h)
-    save_env("SEERR_API_KEY", call("GET", f"{SEERR}/settings/main", headers=h)[0]["apiKey"])
     try:      # Seerr tests TheTVDB before it accepts this; not worth failing for
         call("PUT", f"{SEERR}/settings/metadatas", {"tv": "tmdb", "anime": "tvdb"}, h)
     except Failed as e:
@@ -170,7 +169,7 @@ def setup_seerr(env: dict) -> None:
     for job in ("radarr-scan", "sonarr-scan"):
         call("POST", f"{SEERR}/settings/jobs/{job}/run", headers=h)
     print("Seerr: ready at :8108. Apply the last settings with:\n"
-          "  docker compose restart seerr && docker compose up -d --no-deps command-center")
+          "  docker compose restart seerr")
 
 
 # --- Cleanuparr --------------------------------------------------------------
