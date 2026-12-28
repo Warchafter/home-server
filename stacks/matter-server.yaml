@@ -1,0 +1,48 @@
+# =============================================================================
+# Matter Server - Matter devices for Home Assistant
+# =============================================================================
+# Talks to Matter lights on the home network; Home Assistant drives it.
+# In Home Assistant: Settings > Devices & services > Add > Matter, with the URL
+#   ws://localhost:5580/ws
+#
+# The API has no login, so it listens on 127.0.0.1 only. Home Assistant is on
+# the host's network too, so that's enough.
+#
+# matter_server_data holds the keys to every paired light. Losing it means
+# pairing them all again (Backrest covers it with the other volumes).
+#
+# Internal only: no Caddy route, no tile.
+# =============================================================================
+
+services:
+  matter-server:
+    image: ghcr.io/matter-js/matterjs-server:1.6.2
+    container_name: matter-server
+    restart: unless-stopped
+    network_mode: host   # Matter is IPv6 link-local + multicast
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-UTC}
+      - LISTEN_ADDRESS=127.0.0.1
+      - PRIMARY_INTERFACE=${LAN_INTERFACE:-eno1}
+      - MATTER_LOG_FORMAT=plain
+      - NODE_OPTIONS=--max-old-space-size=384
+    volumes:
+      - matter_server_data:/data
+    # Healthcheck: the image's own (asks the server at LISTEN_ADDRESS).
+    deploy:
+      resources:
+        limits:
+          pids: 256
+          cpus: "0.50"
+          memory: 512m
+
+volumes:
+  matter_server_data:
+    name: matter_server_data

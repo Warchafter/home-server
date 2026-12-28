@@ -120,8 +120,9 @@
 # ---------------------------------------------------------------------------
 # Home Assistant — smart home automation
 # Access at: http://SERVER_IP:8098
-# NOTE: If you switch HA to network_mode: host, change the target to
-# SERVER_IP:8123 (the container name won't resolve on host networking).
+# It runs on the host's network; the name comes from extra_hosts in
+# stacks/caddy.yaml, and ufw must allow 8123 from the containers
+# (stacks/homeassistant.yaml).
 # ---------------------------------------------------------------------------
 :8098 {
 	import security_headers

@@ -29,6 +29,9 @@ services:
     volumes:
       # Monitoring data is stored in SQLite inside this volume
       - uptime_kuma_data:/app/data
+    extra_hosts:
+      # On the host's network, so Docker's DNS doesn't know it
+      - "homeassistant:host-gateway"
     networks:
       - proxy
       - monitoring

@@ -32,6 +32,7 @@ include:
   - path: stacks/gluetun.yaml
   - path: stacks/qbittorrent.yaml
   - path: stacks/homeassistant.yaml
+  - path: stacks/matter-server.yaml
   - path: stacks/syncthing.yaml
   # --- Infrastructure ---
   - path: stacks/autoheal.yaml

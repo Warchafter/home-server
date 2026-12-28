@@ -68,6 +68,9 @@ services:
       - ../homepage/config:/app/config
       # Read-only media mount so the resources widget can report disk usage
       - /srv/media:/media:ro
+    extra_hosts:
+      # On the host's network, so Docker's DNS doesn't know it
+      - "homeassistant:host-gateway"
     networks:
       - proxy
       - dockerapi    # read-only Docker API (container status/stats)

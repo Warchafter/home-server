@@ -64,6 +64,9 @@ services:
     # environment:
     #   - DOMAIN=${DOMAIN}
     #   - ACME_EMAIL=${ACME_EMAIL}
+    extra_hosts:
+      # On the host's network, so Docker's DNS doesn't know it
+      - "homeassistant:host-gateway"
     networks:
       - proxy
     healthcheck:

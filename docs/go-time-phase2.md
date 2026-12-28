@@ -241,9 +241,8 @@ Open `http://THE_IP:8098`
 3. For the Homepage widget, generate a long-lived access token:
    Click your profile (bottom-left) > Long-Lived Access Tokens > Create Token
 
-*If device auto-discovery doesn't work (Chromecast, Sonos, etc.),
-you may need to switch to host networking. See the comments in
-`stacks/homeassistant.yaml`.*
+*It runs on the host's network and needs two firewall rules first; they're
+at the top of `stacks/homeassistant.yaml`.*
 
 *If you have Zigbee/Z-Wave dongles, plug them in and find the device
 path with `ls /dev/ttyUSB* /dev/ttyACM*`, then uncomment the `devices`
@@ -427,7 +426,7 @@ Enable VAAPI hardware transcoding in Jellyfin's dashboard. The GPU is already
 passed through in `stacks/jellyfin.yaml`.
 
 **Home Assistant can't discover devices:**
-Switch to host networking — see the comments in `stacks/homeassistant.yaml`.
+Check the two `ufw` rules at the top of `stacks/homeassistant.yaml`.
 
 ---
 

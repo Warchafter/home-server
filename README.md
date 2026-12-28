@@ -7,7 +7,7 @@ Config-as-code for a personal home server running Docker Compose on an HP EliteD
 ```
 HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 ├── Tailscale (host-level VPN — not a container)
-├── Docker Engine + Compose v2 (33 containers)
+├── Docker Engine + Compose v2 (34 containers)
 │   ├── Caddy            ─ reverse proxy (ports 80, 8090-8111 except 8092/8106)
 │   ├── Docker Proxy     ─ read-only Docker API proxy (Homepage, MCP, Diun)
 │   ├── Autoheal         ─ restarts unhealthy containers (via restart-only proxy)
@@ -30,7 +30,8 @@ HP Desktop (Linux) — AMD Ryzen 5 PRO 2400G, Radeon Vega 11 iGPU
 │   ├── Storyteller      ─ read-along ebooks, EPUB + audiobook sync (via Caddy :8109)
 │   ├── Gluetun          ─ VPN tunnel (ProtonVPN, for qBittorrent)
 │   ├── qBittorrent      ─ download client (via Caddy :8097, VPN-routed)
-│   ├── Home Assistant   ─ smart home automation (via Caddy :8098)
+│   ├── Home Assistant   ─ smart home automation (host network, via Caddy :8098)
+│   ├── Matter Server    ─ Matter lights for Home Assistant (localhost only)
 │   ├── Syncthing        ─ file sync (disabled)
 │   ├── Grafana          ─ metrics dashboards (via Caddy :8100)
 │   ├── Prometheus       ─ metrics collection (internal)
@@ -123,6 +124,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 │   ├── gluetun.yaml
 │   ├── qbittorrent.yaml
 │   ├── homeassistant.yaml
+│   ├── matter-server.yaml
 │   ├── syncthing.yaml
 │   ├── prometheus.yaml        # Phase 3
 │   ├── grafana.yaml

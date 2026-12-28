@@ -1,24 +1,23 @@
 # =============================================================================
 # Home Assistant - Smart Home Automation
 # =============================================================================
-# Home Assistant lets you control and automate smart home devices from a
-# single dashboard. Supports thousands of integrations (lights, sensors,
-# switches, cameras, etc.).
+# Controls the lights: Matter (through stacks/matter-server.yaml), Bluetooth
+# (the server's own radio) and Wi-Fi.
 #
-# SETUP:
-#   1. Open http://SERVER_IP:8098 to run the onboarding wizard
-#   2. Create your admin account and configure your home
-#   3. Add integrations for your devices (Settings > Devices & Services)
+# NETWORK:
+#   Runs on the host's network, because lights are found by multicast, which
+#   doesn't cross a Docker bridge. Containers therefore can't look it up by
+#   name; Caddy, Homepage and Uptime Kuma each map `homeassistant` to the host
+#   with extra_hosts.
 #
-# NETWORK MODE:
-#   By default, HA runs on the Docker bridge network (proxy). This works
-#   for most integrations (Wi-Fi devices, cloud-connected devices).
+#   Unlike published ports, host networking goes through ufw. Two rules are
+#   needed, once per machine:
+#     sudo ufw allow from 172.16.0.0/12 to any port 8123 proto tcp comment 'Home Assistant from containers'
+#     sudo ufw allow from 192.168.0.0/24 to any port 4002 proto udp comment 'Govee lights replies'
 #
-#   If device auto-discovery doesn't work (mDNS/SSDP for Chromecast,
-#   Sonos, Hue bridge, etc.), switch to host networking by:
-#   1. Uncommenting 'network_mode: host' below
-#   2. Commenting out the 'networks:' and 'ports:' sections
-#   3. Update Caddyfile to proxy to SERVER_IP:8123 instead of homeassistant:8123
+# BLUETOOTH:
+#   Uses the host's BlueZ over D-Bus. The radio must be on:
+#     sudo rfkill unblock bluetooth
 #
 # USB DEVICES (Zigbee/Z-Wave):
 #   If you have a Zigbee coordinator (ConBee, Sonoff, etc.) or Z-Wave stick:
@@ -34,8 +33,16 @@ services:
     image: ghcr.io/home-assistant/home-assistant:2026.12.3
     container_name: homeassistant
     restart: unless-stopped
+    network_mode: host
     security_opt:
       - no-new-privileges:true
+      # Ubuntu's D-Bus asks AppArmor about every message, and Docker's default
+      # profile has no D-Bus rules, so BlueZ would refuse this container.
+      - apparmor:unconfined
+    # The docs ask for NET_ADMIN + NET_RAW for Bluetooth. On the host's network
+    # those can rewrite the server's firewall and read its traffic, so they're
+    # left out: Bluetooth runs in "degraded mode" (a Repairs notice; no adapter
+    # reset, fewer passive updates). Add them only if lights prove unreliable.
     cap_drop:
       - ALL
     environment:
@@ -43,11 +50,7 @@ services:
     volumes:
       # All HA config: automations, scenes, database, integrations
       - homeassistant_config:/config
-    networks:
-      - proxy
-    # Uncomment for device auto-discovery (mDNS/SSDP). When using host
-    # networking, comment out the 'networks:' section above.
-    # network_mode: host
+      - /run/dbus:/run/dbus:ro
     # Uncomment to pass through USB devices (Zigbee/Z-Wave dongles):
     # devices:
     #   - /dev/ttyUSB0:/dev/ttyUSB0   # Common Zigbee coordinator path
@@ -68,7 +71,3 @@ services:
 volumes:
   homeassistant_config:
     name: homeassistant_config
-
-networks:
-  proxy:
-    external: true
