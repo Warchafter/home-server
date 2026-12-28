@@ -73,6 +73,10 @@ services:
       # Two resolvers split the query log between providers.
       - DNS_UPSTREAM_RESOLVER_TYPE=doh
       - DNS_UPSTREAM_RESOLVERS=cloudflare,quad9
+      # Load the malicious-site block list at start only. The default daily
+      # reload keeps ~4 MB each time and never gives it back: 31 -> 95 MB in
+      # 18 days (Dec 2026), heading for the 128 MB limit below.
+      - DNS_UPDATE_PERIOD=0
       # Allow qBittorrent's web UI and Gluetun control server through firewall
       - FIREWALL_INPUT_PORTS=8080,8000
       # Enable HTTP control server for Homepage widget (shows VPN public IP).
