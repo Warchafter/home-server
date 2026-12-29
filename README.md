@@ -150,6 +150,7 @@ Then open `http://<SERVER_IP>` for the dashboard.
 ├── prometheus/
 │   └── prometheus.yml         # Scrape targets configuration
 ├── grafana/provisioning/      # Auto-configured data sources
+├── homeassistant/             # Our add-on for the Govee H6001 lamp
 ├── homepage/config/           # Dashboard configuration
 ├── scripts/
 │   ├── setup.sh               # Bootstrap script for fresh server

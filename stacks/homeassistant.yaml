@@ -19,6 +19,13 @@
 #   Uses the host's BlueZ over D-Bus. The radio must be on:
 #     sudo rfkill unblock bluetooth
 #
+# ADD-ONS (custom_components, for the Bluetooth-only lights):
+#   They live in the homeassistant_config volume and never update themselves.
+#   Copy one in with `docker cp`, then restart the container.
+#     govee_h6001   big round lamp   ours: homeassistant/custom_components/
+#     lednetwf_ble  tower lamp       github.com/8none1/lednetwf_ble 4.0.0
+#     mergbw        sunset lamps     github.com/davidanthoff/ha-mergbw 0.3.0
+#
 # USB DEVICES (Zigbee/Z-Wave):
 #   If you have a Zigbee coordinator (ConBee, Sonoff, etc.) or Z-Wave stick:
 #   1. Plug it into the HP server

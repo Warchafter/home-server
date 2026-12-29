@@ -1,0 +1,14 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": { "description": "Add {name} ({address})?" },
+      "user": { "data": { "address": "Bulb" } }
+    },
+    "abort": {
+      "already_configured": "This bulb is already added.",
+      "already_in_progress": "This bulb is already being added.",
+      "no_devices_found": "No H6001 bulb heard. Switch it on and close the Govee app."
+    }
+  }
+}
