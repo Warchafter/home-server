@@ -1,0 +1,62 @@
+# Bluetooth proxy: an M5Stack Atom Lite in the living room that relays the
+# Bluetooth lamps to Home Assistant over Wi-Fi.
+#
+# Replaces the server's own radio, whose driver service (bluetoothd) kept
+# crashing. Based on ESPHome's ready-made proxy for the Atom Lite
+# (github.com/esphome/bluetooth-proxies), with five connections instead of
+# three. The built-in updater is left out, because it would put three back.
+#
+# Update over Wi-Fi, from any computer on the home network:
+#   python3 -m venv venv && venv/bin/pip install esphome==2026.10.0
+#   venv/bin/esphome run --device <module address> bluetooth-proxy.yaml
+# A new or erased module needs USB once, then its Wi-Fi details from
+# https://esphome.io/projects/ (Connect, 2.4 GHz network only).
+#
+# The module's own light stays off; that is normal.
+
+esphome:
+  name: m5stack-atom-lite
+  friendly_name: Bluetooth Proxy
+  min_version: 2025.8.0
+  name_add_mac_suffix: true
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+wifi:
+  ap:
+
+api:
+logger:
+
+ota:
+  - platform: esphome
+    id: ota_esphome
+
+esp32_ble_tracker:
+  scan_parameters:
+    # We currently use the defaults to ensure Bluetooth
+    # can co-exist with WiFi In the future we may be able to
+    # enable the built-in coexistence logic in ESP-IDF
+    active: true
+
+bluetooth_proxy:
+  active: true
+  # Five Bluetooth lamps in the living room; the default of 3 leaves two out.
+  connection_slots: 5
+
+esp32_ble:
+  max_connections: 5
+
+improv_serial:
+
+button:
+  - platform: safe_mode
+    id: button_safe_mode
+    name: Safe Mode Boot
+
+  - platform: factory_reset
+    id: factory_reset_btn
+    name: Factory reset

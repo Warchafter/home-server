@@ -1,8 +1,8 @@
 # =============================================================================
 # Home Assistant - Smart Home Automation
 # =============================================================================
-# Controls the lights: Matter (through stacks/matter-server.yaml), Bluetooth
-# (the server's own radio) and Wi-Fi.
+# Controls the lights: Matter (through stacks/matter-server.yaml) and Bluetooth
+# (through a proxy module on the Wi-Fi).
 #
 # NETWORK:
 #   Runs on the host's network, because lights are found by multicast, which
@@ -16,7 +16,10 @@
 #     sudo ufw allow from 192.168.0.0/24 to any port 4002 proto udp comment 'Govee lights replies'
 #
 # BLUETOOTH:
-#   Uses the host's BlueZ over D-Bus. The radio must be on:
+#   Goes through a small module in the living room, not the server's radio:
+#   homeassistant/esphome/bluetooth-proxy.yaml. The server's own adapter is
+#   disabled in Home Assistant, because bluetoothd crashed under the load. It
+#   still works as a fallback over D-Bus, if the radio is on:
 #     sudo rfkill unblock bluetooth
 #
 # ADD-ONS (custom_components, for the Bluetooth-only lights):
